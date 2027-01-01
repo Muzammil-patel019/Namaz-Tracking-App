@@ -1,0 +1,109 @@
+name: Check upgrade and publish verified My Namaz 2.5.0 preview
+on:
+  push:
+    branches: [publish-preview-2-5-0-check2]
+    paths: ['.github/workflows/publish-2.5.0.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PKG: com.mynamaz.tracker.glass
+      GH_REPO: Muzammil-patel019/Namaz-Tracking-App
+    steps:
+      - name: Fetch verified artifact and apply the offline APK signature
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/artifacts/18406729041/zip > verified.zip
+          echo 'a897c6877a0d9071af6a15ae3eaa3eafcbdf0729d78613caee5868d4685ddea9  verified.zip' | sha256sum -c -
+          unzip -q verified.zip My-Namaz-2.5.0-debug.apk SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          import zlib,base64
+          apk = Path('My-Namaz-2.5.0-debug.apk').read_bytes()
+          # Public APK signing block, alignment padding and ZIP end record only.
+          signature = zlib.decompress(base64.b64decode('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'))
+          Path("My-Namaz-2.5.0.apk").write_bytes(apk[:34013938] + signature[:-22] + apk[34018034:-22] + signature[-22:])
+          PY
+          echo '09dda729bb835814fe05474a7beab9cf574b79d52e64d4f52b91d2c369007f1a  My-Namaz-2.5.0.apk' > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs My-Namaz-2.5.0.apk
+      - name: Prepare Android 15 emulator
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          sudo chown "$USER" /dev/kvm
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image="system-images;android-35;google_apis;x86_64"
+          "$sdk/sdkmanager" "platform-tools" "emulator" "$image" > /tmp/sdk.log
+          echo no | "$sdk/avdmanager" create avd -n updatecheck -k "$image" --force
+          adb version
+          "$ANDROID_HOME/emulator/emulator" -list-avds
+          "$ANDROID_HOME/emulator/emulator" -avd updatecheck -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -accel on > /tmp/emulator.log 2>&1 &
+          timeout 200 adb wait-for-device || { tail -40 /tmp/emulator.log; exit 1; }
+          timeout 200 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1 ; do sleep 3; done'
+          adb shell input keyevent 82
+      - name: Install verified 2.4.4 and add synthetic history
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 2 'https://github.com/Muzammil-patel019/Namaz-Tracking-App/releases/download/v2.4.4-preview/My-Namaz-2.4.4.apk' -o old.apk
+          echo '50872da81100257bf92db049d845478482f383cc49a80cc9f80a0dd91499971b  old.apk' | sha256sum -c -
+          adb install old.apk
+          python3 - <<'PY'
+          import sqlite3
+          db=sqlite3.connect("history.db")
+          db.executescript("""
+          PRAGMA user_version=1;
+          CREATE TABLE prayer_log(day TEXT NOT NULL,prayer TEXT NOT NULL,kind TEXT NOT NULL,status TEXT NOT NULL,updatedAt INTEGER NOT NULL,PRIMARY KEY(day,prayer,kind));
+          CREATE TABLE qaza_balance(prayer TEXT NOT NULL,remaining INTEGER NOT NULL,PRIMARY KEY(prayer));
+          CREATE TABLE room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT);
+          INSERT INTO room_master_table VALUES(42,'f95763cd2870528bd0c45b1b07ac0df1');
+          INSERT INTO prayer_log VALUES('2026-06-01','Fajr','Farz','Jamaat',100),('2026-06-02','Isha','Farz','Missed',200),('2026-06-02','Witr','Witr','Individual',300);
+          INSERT INTO qaza_balance VALUES('Asr',8);
+          """)
+          db.close()
+          PY
+          adb shell -T "run-as $PKG sh -c 'mkdir -p databases && cat > databases/namaz-tracker.db'" < history.db
+          adb exec-out run-as "$PKG" cat databases/namaz-tracker.db > before.db
+          cmp history.db before.db
+          adb shell am start -W -n "$PKG/com.github.meypod.al_azan.MainActivity"
+          sleep 6
+          adb shell pidof "$PKG"
+          adb shell am force-stop "$PKG"
+      - name: Upgrade in place and check automatic backup from Room
+        run: |
+          set -euo pipefail
+          adb install -r My-Namaz-2.5.0.apk
+          adb shell am start -W -n "$PKG/com.github.meypod.al_azan.MainActivity"
+          for i in {1..20}; do
+            adb exec-out "run-as $PKG sh -c 'cat no_backup/attendance/*.csv'" > saved.csv || true
+            if grep -q 'Fajr,Farz,Jamaat' saved.csv; then break; fi
+            sleep 2
+          done
+          adb shell pidof "$PKG"
+          cat saved.csv
+          grep -Fx '2026-06-01,Fajr,Farz,Jamaat,100,' saved.csv
+          grep -Fx '2026-06-02,Isha,Farz,Missed,200,' saved.csv
+          grep -Fx '2026-06-02,Witr,Witr,Individual,300,' saved.csv
+          grep -Fx ',Asr,Older Qaza,,,8' saved.csv
+      - name: Diagnostics
+        if: failure()
+        run: |
+          tail -20 /tmp/emulator.log || true
+          timeout 10 adb logcat -d -s AndroidRuntime:E | tail -40 || true
+      - name: Publish the verified APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS.txt
+          gh release create v2.5.0-preview My-Namaz-2.5.0.apk SHA256SUMS.txt --target fd018447b39da4fffb883e11a5c8642a21594f82 --prerelease --title "My Namaz Glass 2.5.0" --notes "Install over the GitHub 2.4.4 preview using Update. Keep your existing app installed. Export history to CSV first for an extra backup. If Android reports a conflict, stop and check the installed version. Includes a 40-day challenge, monthly calendar, 40-day Excel imports and exports, smart reminders with one-tap logging, one-time location, an attendance widget and automatic local backups. Find file controls under Progress > Backup & files. This is a signed Android debug preview for testing."
