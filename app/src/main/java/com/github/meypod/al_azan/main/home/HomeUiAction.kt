@@ -12,6 +12,7 @@ sealed interface HomeUiAction {
         val date: LocalDate,
         val calendarIndex: Int,
     ) : HomeUiAction
+    data class DetectedLocation(val latitude: Double, val longitude: Double) : HomeUiAction
     object OnLocationTextClick : HomeUiAction
     object OnCalculationLinkClick : HomeUiAction
     object OnCalendarDateClick : HomeUiAction

@@ -170,11 +170,7 @@ fun TrackerScreen(home: HomeUiState, onAction: (HomeUiAction) -> Unit) {
         if (uri != null) scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    val data = buildString {
-                        appendLine("date,prayer,kind,status,updated_at_ms,older_qaza_remaining")
-                        logs.forEach { appendLine("${it.day},${it.prayer},${it.kind},${it.status},${it.updatedAt},") }
-                        balances.forEach { appendLine(",${it.prayer},Older Qaza,,,${it.remaining}") }
-                    }
+                    val data = historyCsv(dao.observeLogs().first(), dao.observeBalances().first())
                     requireNotNull(context.contentResolver.openOutputStream(uri)).bufferedWriter().use { it.write(data) }
                 }
                 Toast.makeText(context, "Prayer history exported", Toast.LENGTH_SHORT).show()
@@ -438,6 +434,11 @@ fun TrackerScreen(home: HomeUiState, onAction: (HomeUiAction) -> Unit) {
                         Text("Completing Qaza first updates your oldest dated missed prayer, then reduces your older balance. Unrecorded days are never automatically counted as missed.", style = MaterialTheme.typography.bodySmall)
                     }
                     2 -> {
+                        Challenge(today, logs)
+                        AttendanceCalendar(today, logs) { date ->
+                            dayKey = date.toString()
+                            tab = 0
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(7,30,365).forEach { n -> FilterChip(selected = period == n, onClick = { period = n }, label = { Text("$n days") }) } }
                         val start = today.minusDays(period.toLong() - 1)
                         val records = logs.filter { it.kind == "Farz" && it.day >= start.toString() && it.day <= today.toString() }
@@ -463,23 +464,15 @@ fun TrackerScreen(home: HomeUiState, onAction: (HomeUiAction) -> Unit) {
                             }
                         }
                         Text("Current streak: ${currentStreak(logs, today)} days", style = MaterialTheme.typography.titleMedium)
-                        OutlinedButton(enabled = !busy, onClick = {
-                            exportStart = today.minusDays(39).toString()
-                            showExcel = true
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Export 40-day Excel chart (.xlsx)") }
-                        OutlinedButton(onClick = { exportLauncher.launch("my-namaz-history.csv") }, modifier = Modifier.fillMaxWidth()) { Text("Export history (CSV)") }
-                        OutlinedButton(onClick = { restore.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Restore missing records from CSV") }
-                        OutlinedButton(enabled = !busy, onClick = { openChart.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
-                            Text(if (busy) "Working…" else "Import 40-day Excel chart (.xlsx)")
-                        }
-                        Text("Recent history", style = MaterialTheme.typography.titleLarge)
-                        (0L..13L).forEach { offset ->
-                            val date = today.minusDays(offset)
-                            val entries = logs.filter { it.day == date.toString() && it.kind == "Farz" }
-                            OutlinedCard(onClick = { dayKey = date.toString(); tab = 0 }, shape = RoundedCornerShape(18.dp), border = outline, colors = CardDefaults.outlinedCardColors(containerColor = pane, contentColor = scheme.onSurface)) {
-                                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(date.format(DateTimeFormatter.ofPattern("EEE, d MMM")), Modifier.weight(1f)); Text("${entries.count { it.status in completedStatuses }} / ${5 - entries.count { it.status == "Excused" }}")
-                                }
+                        TrackerOptions(home.location != null && home.isCalculationConfigured && !home.prayerTimesUnresolvable, dao) {
+                            OutlinedButton(enabled = !busy, onClick = {
+                                exportStart = trackerPrefs.getString("challenge", null) ?: today.minusDays(39).toString()
+                                showExcel = true
+                            }, modifier = Modifier.fillMaxWidth()) { Text("Export 40-day Excel chart (.xlsx)") }
+                            OutlinedButton(onClick = { exportLauncher.launch("my-namaz-history.csv") }, modifier = Modifier.fillMaxWidth()) { Text("Export history (CSV)") }
+                            OutlinedButton(onClick = { restore.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Restore missing records from CSV") }
+                            OutlinedButton(enabled = !busy, onClick = { openChart.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (busy) "Working…" else "Import 40-day Excel chart (.xlsx)")
                             }
                         }
                     }

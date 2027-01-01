@@ -10,7 +10,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.Button
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.TextButton
+import com.github.meypod.al_azan.core.util.android.LocationUtils
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.dimensionResource
@@ -32,6 +38,7 @@ fun ConfigHintCard(
     modifier: Modifier = Modifier,
     /** Setup is complete, but the location and method together define no times. */
     unresolvableTimes: Boolean = false,
+    onDetected: ((Double, Double) -> Unit)? = null,
 ) {
     Surface(
         modifier = modifier.glassPanel(28.dp, MaterialTheme.colorScheme.surface.luminance() < .4f),
@@ -62,7 +69,8 @@ fun ConfigHintCard(
                 )
             }
             if (missingLocation) {
-                Button(onClick = onLocationClick, modifier = Modifier.fillMaxWidth()) {
+                if (onDetected != null) DetectLocation(onDetected)
+                TextButton(onClick = onLocationClick, modifier = Modifier.fillMaxWidth()) {
                     Icon(
                         painterResource(R.drawable.map_marker),
                         contentDescription = null,
@@ -111,4 +119,33 @@ private fun ConfigHintCardPreview() {
             )
         }
     }
+}
+
+@Composable
+private fun DetectLocation(onDetected: (Double, Double) -> Unit) {
+    val context = LocalContext.current
+    var locating by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (result.values.none { it }) {
+            error = "Permission denied. Choose a city manually below."
+        } else {
+            locating = true
+            scope.launch {
+                try {
+                    val fix = LocationUtils.requestCurrentLocation(context, forceFresh = true).getOrThrow()
+                    onDetected(fix.latitude, fix.longitude)
+                } catch (_: Exception) {
+                    error = "Could not get a fix. Turn on location or choose a city below."
+                } finally { locating = false }
+            }
+        }
+    }
+    Button(enabled = !locating, modifier = Modifier.fillMaxWidth(), onClick = {
+        error = null
+        if (!LocationUtils.isLocationEnabled(context)) error = "Turn on location or choose a city below."
+        else request.launch(arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION, android.Manifest.permission.ACCESS_FINE_LOCATION))
+    }) { Text(if (locating) "Finding location…" else "Use my location once") }
+    error?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
 }

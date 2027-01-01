@@ -359,6 +359,7 @@ fun HomeScreen(
                 if (needsSetup) {
                     ConfigHintCard(
                         missingLocation = uiState.location == null,
+                        onDetected = { lat, lon -> onAction(HomeUiAction.DetectedLocation(lat, lon)) },
                         missingCalculation = uiState.location != null && !uiState.isCalculationConfigured,
                         onLocationClick = { onAction(HomeUiAction.OnLocationTextClick) },
                         onCalculationClick = { onAction(HomeUiAction.OnCalculationLinkClick) },

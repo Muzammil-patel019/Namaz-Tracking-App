@@ -83,5 +83,6 @@ class App :
         ramadanNoticeInitializer.get().start()
         dndSyncInitializer.get().start()
         diyanetFixInitializer.get().start()
+        com.github.meypod.al_azan.main.tracker.startTrackerSync(this)
     }
 }

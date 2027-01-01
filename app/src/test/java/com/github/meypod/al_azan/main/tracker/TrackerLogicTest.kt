@@ -6,6 +6,36 @@ import org.junit.Test
 import java.time.LocalDate
 
 class TrackerLogicTest {
+    @Test fun calendarHasMondayFirstRowsAndLeapDays() {
+        val feb = calendarSlots(java.time.YearMonth.of(2024, 2))
+        assertEquals(35, feb.size)
+        assertEquals(1, feb[3]?.dayOfMonth)
+        assertEquals(29, feb.filterNotNull().size)
+        assertEquals(42, calendarSlots(java.time.YearMonth.of(2026, 3)).size)
+    }
+
+    @Test fun challengeIgnoresFutureDaysAndStopsAfterDayForty() {
+        val start = LocalDate.of(2026, 2, 1)
+        val logs = (0L..50L).map { record(start.plusDays(it).toString(), Prayer.Isha, "Individual") }
+        assertEquals(5, challengeCount(logs, start, start.plusDays(4)))
+        assertEquals(40, challengeCount(logs, start, start.plusDays(50)))
+    }
+
+    @Test fun quietWhenAlreadyLoggedOrRemindedOrLate() {
+        assertEquals(true, checkDue(30, false, false))
+        assertEquals(false, checkDue(29, false, false))
+        assertEquals(false, checkDue(120, false, false))
+        assertEquals(false, checkDue(45, true, false))
+        assertEquals(false, checkDue(45, false, true))
+    }
+
+    @Test fun backupKeepsStatusesAndBalances() {
+        val logs = listOf(record("2026-01-01", Prayer.Isha, "Qaza"))
+        val balances = listOf(QazaBalance("Asr", 3))
+        val csv = historyCsv(logs, balances)
+        assertEquals(logs to balances, parseHistory(csv.trimEnd().lineSequence()))
+    }
+
     @Test fun excelKeepsOnlyCompletedFarzWithinFortyDays() {
         val start = LocalDate.of(2026, 1, 1)
         val grid = attendanceGrid(listOf(

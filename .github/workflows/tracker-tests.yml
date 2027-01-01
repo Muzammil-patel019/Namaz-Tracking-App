@@ -1,0 +1,31 @@
+name: Tracker unit tests only
+on:
+  push:
+    branches: [excel-attendance]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Configure Android SDK
+        shell: bash
+        run: |
+          set -e
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0"
+          mv gradle/gradle-daemon-jvm.properties "$RUNNER_TEMP/gradle-daemon-jvm.properties"
+      - name: Run JVM tests only
+        run: |
+          printf '%s\n' 'gradle.taskGraph.whenReady { graph -> if (graph.allTasks.any { it.name == "packageDebug" || it.name == "assembleDebug" || it.name == "packageRelease" }) throw new GradleException("Packaging disabled") }' > "$RUNNER_TEMP/check.gradle"
+          ./gradlew -I "$RUNNER_TEMP/check.gradle" :app:testDebugUnitTest --tests '*TrackerLogicTest' --no-configuration-cache --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process "-Dorg.gradle.jvmargs=-Xmx2500m -Dfile.encoding=UTF-8"

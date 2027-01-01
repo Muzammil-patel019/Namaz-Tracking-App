@@ -2,6 +2,8 @@ package com.github.meypod.al_azan.main.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.meypod.al_azan.core.domain.model.favorite_location.StaticFavoriteLocation
+import com.github.meypod.al_azan.core.domain.model.calculation.CalculationLocationDetail
 import com.github.meypod.al_azan.core.domain.model.adhan.NON_PRAYERS_IN_ORDER
 import com.github.meypod.al_azan.core.domain.model.adhan.SHARIA_TIMES_IN_ORDER
 import com.github.meypod.al_azan.core.domain.model.adhan.ShariaTimesResult
@@ -151,6 +153,17 @@ class HomeViewModel
     fun onAction(action: HomeUiAction) {
         when (action) {
             HomeUiAction.OnCalendarDateClick -> onCalendarDateClick()
+            is HomeUiAction.DetectedLocation -> {
+                viewModelScope.launch {
+                    val detail = CalculationLocationDetail(action.latitude, action.longitude, label = "Current location")
+                    if (!detail.hasValidCoordinates) return@launch
+                    val id = "attendance-detected"
+                    favoriteLocationsRepository.update { rows ->
+                        rows.filterNot { it.id == id } + StaticFavoriteLocation(id, detail)
+                    }
+                    calculationSettingsRepository.update { it.copy(locationId = id) }
+                }
+            }
             HomeUiAction.OnLocationTextClick -> onLocationTextClick()
             HomeUiAction.OnCalculationLinkClick -> onCalculationLinkClick()
             HomeUiAction.OnNextDayClick -> onNextDayClick()

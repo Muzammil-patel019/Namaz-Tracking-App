@@ -204,6 +204,13 @@
             android:name="androidx.startup.InitializationProvider"
             android:authorities="${applicationId}.androidx-startup"
             tools:node="remove" />
+        <receiver android:name=".main.tracker.PrayerLogReceiver" android:exported="false" />
+        <receiver android:name=".main.tracker.AttendanceWidget" android:exported="false" android:label="My Namaz · Attendance">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/attendance_provider" />
+        </receiver>
     </application>
 
 </manifest>
