@@ -95,6 +95,63 @@ fun TrackerScreen(home: HomeUiState, onAction: (HomeUiAction) -> Unit) {
     val balances by remember(dao) { dao.observeBalances() }.collectAsStateWithLifecycle(initialValue = emptyList())
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
+    var chart by remember { mutableStateOf<AttendanceSheet?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val openChart = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            busy = true
+            try {
+                chart = withContext(Dispatchers.IO) {
+                    requireNotNull(context.contentResolver.openInputStream(uri)).use { AttendanceSheet.read(it) }
+                }
+            } catch (e: Exception) {
+                Toast.makeText(context, "Choose a 40-day Namaz Excel chart (.xlsx) with ✓ marks.", Toast.LENGTH_LONG).show()
+            } finally { busy = false }
+        }
+    }
+    chart?.let { sheet ->
+        var markMissed by remember(sheet) { mutableStateOf(false) }
+        val cutoff = LocalDate.now()
+        val entries = remember(sheet, cutoff, markMissed) {
+            chartRecords(sheet, cutoff, markMissed)
+        }
+        val recorded = remember(logs) { logs.filter { it.kind == "Farz" }.map { it.day to it.prayer }.toSet() }
+        val newCount = entries.count { (it.day to it.prayer) !in recorded }
+        val format = DateTimeFormatter.ofPattern("d MMM yyyy")
+        AlertDialog(
+            onDismissRequest = { chart = null },
+            title = { Text("Import 40-day chart?") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${sheet.start.format(format)} – ${sheet.start.plusDays(39).format(format)}")
+                    Text("${sheet.checked} checked · ${200 - sheet.checked} blank")
+                    Text("✓ saves a Farz prayer as Individual. Future dates and existing records are skipped.")
+                    if (sheet.checked < 200) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = markMissed, onCheckedChange = { markMissed = it })
+                            Text("Count past blanks as Missed (adds to Qaza)")
+                        }
+                    }
+                    Text("$newCount new records", fontWeight = FontWeight.SemiBold)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = newCount > 0 && !busy, onClick = {
+                    chart = null
+                    busy = true
+                    scope.launch {
+                        val message = try {
+                            val count = dao.restore(entries, emptyList())
+                            "Imported $count prayers. Existing entries kept."
+                        } catch (e: Exception) { "Could not import chart." }
+                        finally { busy = false }
+                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                    }
+                }) { Text("Import") }
+            },
+            dismissButton = { TextButton(onClick = { chart = null }) { Text("Cancel") } }
+        )
+    }
     val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             val message = try {
@@ -352,6 +409,9 @@ fun TrackerScreen(home: HomeUiState, onAction: (HomeUiAction) -> Unit) {
                         Text("Current streak: ${currentStreak(logs, today)} days", style = MaterialTheme.typography.titleMedium)
                         OutlinedButton(onClick = { exportLauncher.launch("my-namaz-history.csv") }, modifier = Modifier.fillMaxWidth()) { Text("Export history (CSV)") }
                         OutlinedButton(onClick = { restore.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Restore missing records from CSV") }
+                        OutlinedButton(enabled = !busy, onClick = { openChart.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (busy) "Reading chart…" else "Import 40-day Excel chart (.xlsx)")
+                        }
                         Text("Recent history", style = MaterialTheme.typography.titleLarge)
                         (0L..13L).forEach { offset ->
                             val date = today.minusDays(offset)
@@ -595,4 +655,19 @@ internal fun parseHistory(lines: Sequence<String>): Pair<List<PrayerLog>, List<Q
         }
     }
     return entries to older
+}
+
+internal fun chartRecords(sheet: AttendanceSheet, today: LocalDate, markMissed: Boolean): List<PrayerLog> {
+    val timestamp = System.currentTimeMillis()
+    return buildList {
+        for ((offset, row) in sheet.done.withIndex()) {
+            val date = sheet.start.plusDays(offset.toLong())
+            if (date > today) break
+            for ((index, checked) in row.withIndex()) {
+                if (!checked && (!markMissed || date == today)) continue
+                add(PrayerLog(date.toString(), trackedPrayers[index].name, "Farz",
+                    if (checked) "Individual" else "Missed", timestamp))
+            }
+        }
+    }
 }

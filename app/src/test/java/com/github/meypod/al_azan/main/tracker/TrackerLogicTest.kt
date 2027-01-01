@@ -6,6 +6,36 @@ import org.junit.Test
 import java.time.LocalDate
 
 class TrackerLogicTest {
+    @Test fun importUsesDayOffsetsAndLeavesTodayAndFutureBlanksAlone() {
+        val bytes = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(bytes).use { zip ->
+            zip.putNextEntry(java.util.zip.ZipEntry("xl/worksheets/sheet1.xml"))
+            val xml = buildString {
+                append("<worksheet><sheetData><row><c r='D4'><v>46023</v></c></row><row>")
+                listOf("Day", "Date", "Fajr", "Zuhr", "Asr", "Maghrib", "Isha").forEachIndexed { i, title ->
+                    append("<c r='${'A' + i}6' t='inlineStr'><is><t>$title</t></is></c>")
+                }
+                append("</row>")
+                for (row in 7..46) {
+                    append("<row><c r='A$row'><v>${row - 6}</v></c>")
+                    append("<c r='D$row' t='inlineStr'><is><t>✓</t></is></c></row>")
+                }
+                append("</sheetData></worksheet>")
+            }
+            zip.write(xml.toByteArray())
+            zip.closeEntry()
+        }
+        val sheet = AttendanceSheet.read(bytes.toByteArray().inputStream())
+        val today = sheet.start.plusDays(1)
+        val marked = chartRecords(sheet, today, false)
+        assertEquals(2, marked.size)
+        assertEquals("Dhuhr", marked.first().prayer)
+        assertEquals(today.toString(), marked.last().day)
+        val withMissed = chartRecords(sheet, today, true)
+        assertEquals(4, withMissed.count { it.status == "Missed" && it.day == sheet.start.toString() })
+        assertEquals(6, withMissed.size)
+    }
+
     private val header = "date,prayer,kind,status,updated_at_ms,older_qaza_remaining"
     @Test fun restoresLegacyExport() {
         val (logs, balances) = parseHistory(sequenceOf(header, "2026-12-31,Fajr,Farz,Jamaat,1,", "2026-12-31,Witr,Witr,Individual,2,", ",Asr,Older Qaza,,,3"))
