@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -41,7 +40,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -53,7 +51,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Devices
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.meypod.al_azan.R
 import com.github.meypod.al_azan.core.domain.model.adhan.timesOrNull
@@ -345,45 +342,30 @@ fun HomeScreen(
             scrollable = false,
             contentPadding = PaddingValues(0.dp),
         ) {
+            val needsSetup = uiState.location == null || !uiState.isCalculationConfigured ||
+                uiState.prayerTimesUnresolvable
+            val setupScroll = rememberScrollState()
             Column(
-                Modifier
-                    .fillMaxSize()
+                Modifier.fillMaxSize()
+                    .then(if (needsSetup) Modifier.verticalScroll(setupScroll) else Modifier)
                     .swipeNavigate(
                         onNext = { onAction(HomeUiAction.OnNextDayClick) },
                         onPrev = { onAction(HomeUiAction.OnPrevDayClick) },
                     ),
+                verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.element_padding)),
             ) {
-                HomeHeader(
-                    uiState,
-                    wideLayout,
-                    onAction,
-                )
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .padding(
-                            horizontal = dimensionResource(R.dimen.page_padding),
-                        )
-                        .then(
-                            if (uiState.themeColor.isClassic()) {
-                                Modifier.padding(top = dimensionResource(R.dimen.tiny_padding))
-                            } else {
-                                Modifier
-                                    .offset(y = -dimensionResource(R.dimen.home_card_padding))
-                            },
-                        ),
-                    verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.element_padding)),
-                ) {
-                    if (uiState.location == null || !uiState.isCalculationConfigured || uiState.prayerTimesUnresolvable) {
-                        ConfigHintCard(
-                            missingLocation = uiState.location == null,
-                            missingCalculation = !uiState.isCalculationConfigured,
-                            onLocationClick = { onAction(HomeUiAction.OnLocationTextClick) },
-                            onCalculationClick = { onAction(HomeUiAction.OnCalculationLinkClick) },
-                            modifier = Modifier.padding(bottom = dimensionResource(R.dimen.element_padding)),
-                            unresolvableTimes = uiState.prayerTimesUnresolvable,
-                        )
-                    }
+                HomeHeader(uiState, wideLayout, onAction)
+                val inset = Modifier.padding(horizontal = dimensionResource(R.dimen.page_padding))
+                if (needsSetup) {
+                    ConfigHintCard(
+                        missingLocation = uiState.location == null,
+                        missingCalculation = uiState.location != null && !uiState.isCalculationConfigured,
+                        onLocationClick = { onAction(HomeUiAction.OnLocationTextClick) },
+                        onCalculationClick = { onAction(HomeUiAction.OnCalculationLinkClick) },
+                        modifier = inset,
+                        unresolvableTimes = uiState.location != null && uiState.prayerTimesUnresolvable,
+                    )
+                } else if (uiState.shariaTimes != null) {
                     ShariaTimesBox(
                         ShariaTimesBoxUiState(
                             shariahTimes = uiState.shariaTimes,
@@ -397,44 +379,15 @@ fun HomeScreen(
                             now = uiState.currentInstant,
                         ),
                         wideLayout = wideLayout,
-                        // Flexible child so it gets the height remaining after the hint
-                        // card, wrapping its content; non-classic also grows by the
-                        // column's upward offset so its bottom reaches the screen bottom.
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .then(
-                                if (uiState.themeColor.isClassic()) {
-                                    Modifier
-                                } else {
-                                    Modifier.extendMaxHeightBy(
-                                        dimensionResource(R.dimen.home_card_padding),
-                                    )
-                                },
-                            ),
+                        modifier = inset.weight(1f, fill = false),
                     )
+                } else {
+                    androidx.compose.material3.LinearProgressIndicator(modifier = inset)
                 }
             }
         }
     }
 }
-
-/**
- * Raises the child's max height by [extra] while leaving min height untouched, so a child
- * that wraps its content can grow into a parent's upward offset of [extra] and land its
- * bottom edge at the original bottom instead of leaving a gap.
- */
-private fun Modifier.extendMaxHeightBy(extra: Dp) =
-    layout { measurable, constraints ->
-        val maxHeight = if (constraints.hasBoundedHeight) {
-            constraints.maxHeight + extra.roundToPx()
-        } else {
-            constraints.maxHeight
-        }
-        val placeable = measurable.measure(constraints.copy(maxHeight = maxHeight))
-        layout(placeable.width, placeable.height) {
-            placeable.place(0, 0)
-        }
-    }
 
 @Preview(
     showBackground = true,

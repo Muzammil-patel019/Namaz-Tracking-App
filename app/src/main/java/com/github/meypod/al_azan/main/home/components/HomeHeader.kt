@@ -175,68 +175,67 @@ fun HomeHeader(
             Spacer(Modifier.height(dimensionResource(R.dimen.element_padding)))
         }
 
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.tiny_padding)),
-            itemVerticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = if (uiState.showNextPrayerCountdown &&
-                uiState.nextShariaTime != null
-            ) {
-                Arrangement.SpaceBetween
-            } else {
-                Arrangement.Center
-            },
-        ) {
-            Button(
-                onClick = { onAction(HomeUiAction.OnLocationTextClick) },
-                colors = ButtonColors(
-                    Color.Transparent,
-                    headerContentColor,
-                    headerContentColor.copy(alpha = 0.6f),
-                    Color.Transparent,
-                ),
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.icon_padding)),
-                    verticalAlignment = Alignment.CenterVertically,
+        if (uiState.location != null) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.tiny_padding)),
+                itemVerticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = if (uiState.showNextPrayerCountdown &&
+                    uiState.nextShariaTime != null
                 ) {
-                    Icon(painterResource(R.drawable.map_marker), contentDescription = stringResource(R.string.location_title))
-                    Text(
-                        uiState.location?.locationDetail?.toDisplayString()
-                            ?: stringResource(R.string.set_location_hint),
-                        color = headerContentColor,
-                        style = MaterialTheme.typography.labelMedium,
-                        textDecoration = TextDecoration.Underline,
+                    Arrangement.SpaceBetween
+                } else {
+                    Arrangement.Center
+                },
+            ) {
+                Button(
+                    onClick = { onAction(HomeUiAction.OnLocationTextClick) },
+                    colors = ButtonColors(
+                        Color.Transparent,
+                        headerContentColor,
+                        headerContentColor.copy(alpha = 0.6f),
+                        Color.Transparent,
+                    ),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.icon_padding)),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(painterResource(R.drawable.map_marker), contentDescription = stringResource(R.string.location_title))
+                        Text(
+                            uiState.location?.locationDetail?.toDisplayString()
+                                ?: stringResource(R.string.set_location_hint),
+                            color = headerContentColor,
+                            style = MaterialTheme.typography.labelMedium,
+                            textDecoration = TextDecoration.Underline,
+                        )
+                    }
+                }
+
+                if (uiState.showNextPrayerCountdown && uiState.nextShariaTime != null) {
+                    CompactOutlinedTextField(
+                        uiState.countdownText,
+                        {},
+                        label = { Text(uiState.nextShariaTime.prayer.i18n()) },
+                        colors = OutlinedTextFieldDefaults.colors().copy(
+                            unfocusedTextColor = countdownColor,
+                            disabledIndicatorColor = countdownColor,
+                            disabledTextColor = countdownColor,
+                            disabledLabelColor = countdownColor,
+                        ),
+                        shape = if (classic) MaterialTheme.shapes.medium else MaterialTheme.shapes.large,
+                        readOnly = true,
+                        enabled = false,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                            textAlign = TextAlign.Center,
+                            // Tabular figures keep digit advance-widths equal across all numbering systems,
+                            // unlike FontFamily.Monospace which lacks non-Latin (Arabic/Persian) digit glyphs.
+                            fontFeatureSettings = "tnum",
+                        ),
+                        modifier = Modifier.width(IntrinsicSize.Max),
                     )
                 }
             }
-
-            if (uiState.showNextPrayerCountdown && uiState.nextShariaTime != null) {
-                CompactOutlinedTextField(
-                    uiState.countdownText,
-                    {},
-                    label = { Text(uiState.nextShariaTime.prayer.i18n()) },
-                    colors = OutlinedTextFieldDefaults.colors().copy(
-                        unfocusedTextColor = countdownColor,
-                        disabledIndicatorColor = countdownColor,
-                        disabledTextColor = countdownColor,
-                        disabledLabelColor = countdownColor,
-                    ),
-                    shape = if (classic) MaterialTheme.shapes.medium else MaterialTheme.shapes.large,
-                    readOnly = true,
-                    enabled = false,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                        textAlign = TextAlign.Center,
-                        // Tabular figures keep digit advance-widths equal across all numbering systems,
-                        // unlike FontFamily.Monospace which lacks non-Latin (Arabic/Persian) digit glyphs.
-                        fontFeatureSettings = "tnum",
-                    ),
-                    modifier = Modifier.width(IntrinsicSize.Max),
-                )
-            }
-        }
-        if (!uiState.themeColor.isClassic()) {
-            Spacer(Modifier.height(dimensionResource(R.dimen.home_card_padding)))
         }
     }
 }

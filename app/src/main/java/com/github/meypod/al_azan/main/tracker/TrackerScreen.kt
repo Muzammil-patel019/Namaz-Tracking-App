@@ -75,6 +75,7 @@ import com.github.meypod.al_azan.core.domain.model.adhan.i18n
 import com.github.meypod.al_azan.main.home.HomeScreen
 import com.github.meypod.al_azan.main.home.HomeUiAction
 import com.github.meypod.al_azan.main.home.HomeUiState
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.Instant
@@ -181,6 +182,61 @@ fun TrackerScreen(home: HomeUiState, onAction: (HomeUiAction) -> Unit) {
         }
     }
     val today = Instant.ofEpochMilli(home.currentInstant.toEpochMilliseconds()).atZone(ZoneId.systemDefault()).toLocalDate()
+    var exportStart by rememberSaveable { mutableStateOf(today.minusDays(39).toString()) }
+    var showExcel by rememberSaveable { mutableStateOf(false) }
+    val saveChart = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    ) { uri ->
+        if (uri != null) {
+            val start = LocalDate.parse(exportStart)
+            busy = true
+            scope.launch {
+                val message = try {
+                    withContext(Dispatchers.IO) {
+                        val done = attendanceGrid(dao.observeLogs().first(), start)
+                        context.assets.open("attendance-40.xlsx").use { template ->
+                            requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { out ->
+                                AttendanceExport.write(template, out, start, done)
+                            }
+                        }
+                    }
+                    "Excel attendance saved"
+                } catch (e: Exception) { "Could not save Excel file. Try a different folder." }
+                finally { busy = false }
+                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    if (showExcel) {
+        val start = LocalDate.parse(exportStart)
+        val format = DateTimeFormatter.ofPattern("d MMM yyyy")
+        val total = remember(logs, start) { attendanceGrid(logs, start).sumOf { row -> row.count { it } } }
+        AlertDialog(
+            onDismissRequest = { showExcel = false },
+            title = { Text("Export 40-day attendance") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${start.format(format)} – ${start.plusDays(39).format(format)}")
+                    OutlinedButton(onClick = {
+                        DatePickerDialog(context, { _, y, m, d ->
+                            exportStart = LocalDate.of(y, m + 1, d).toString()
+                        }, start.year, start.monthValue - 1, start.dayOfMonth).apply {
+                            datePicker.maxDate = System.currentTimeMillis()
+                        }.show()
+                    }) { Text("Change start date") }
+                    Text("$total / 200 completed", fontWeight = FontWeight.SemiBold)
+                    Text("Individual, Jamaat, Late and completed Qaza count as ✓. Other cells stay blank. Use CSV to keep exact statuses.")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showExcel = false
+                    saveChart.launch("Namaz-40-days-$start.xlsx")
+                }) { Text("Save Excel") }
+            },
+            dismissButton = { TextButton(onClick = { showExcel = false }) { Text("Cancel") } }
+        )
+    }
     var dayKey by rememberSaveable { mutableStateOf(today.toString()) }
     var previousToday by rememberSaveable { mutableStateOf(today.toString()) }
     LaunchedEffect(today) {
@@ -407,10 +463,14 @@ fun TrackerScreen(home: HomeUiState, onAction: (HomeUiAction) -> Unit) {
                             }
                         }
                         Text("Current streak: ${currentStreak(logs, today)} days", style = MaterialTheme.typography.titleMedium)
+                        OutlinedButton(enabled = !busy, onClick = {
+                            exportStart = today.minusDays(39).toString()
+                            showExcel = true
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Export 40-day Excel chart (.xlsx)") }
                         OutlinedButton(onClick = { exportLauncher.launch("my-namaz-history.csv") }, modifier = Modifier.fillMaxWidth()) { Text("Export history (CSV)") }
                         OutlinedButton(onClick = { restore.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Restore missing records from CSV") }
                         OutlinedButton(enabled = !busy, onClick = { openChart.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
-                            Text(if (busy) "Reading chart…" else "Import 40-day Excel chart (.xlsx)")
+                            Text(if (busy) "Working…" else "Import 40-day Excel chart (.xlsx)")
                         }
                         Text("Recent history", style = MaterialTheme.typography.titleLarge)
                         (0L..13L).forEach { offset ->
@@ -670,4 +730,16 @@ internal fun chartRecords(sheet: AttendanceSheet, today: LocalDate, markMissed: 
             }
         }
     }
+}
+
+internal fun attendanceGrid(logs: List<PrayerLog>, start: LocalDate): Array<BooleanArray> {
+    val grid = Array(40) { BooleanArray(5) }
+    for (entry in logs) {
+        if (entry.kind != "Farz" || entry.status !in completedStatuses) continue
+        val index = LocalDate.parse(entry.day).toEpochDay() - start.toEpochDay()
+        if (index !in 0L..39L) continue
+        val column = trackedPrayers.indexOfFirst { it.name == entry.prayer }
+        if (column >= 0) grid[index.toInt()][column] = true
+    }
+    return grid
 }

@@ -120,8 +120,12 @@ class LocationViewModel
                     ),
                 )
             }
-            if (calculationSettingsRepository.fetch().locationId == null) {
-                calculationSettingsRepository.update { it.copy(locationId = newLocationId) }
+            // A restored location ID can refer to a city that is no longer saved.
+            val selected = calculationSettingsRepository.fetch().locationId
+            if (selected == null || favoriteLocationsRepository.fetch().none { it.id == selected }) {
+                calculationSettingsRepository.update { current ->
+                    if (current.locationId == selected) current.copy(locationId = newLocationId) else current
+                }
             }
         }
     }

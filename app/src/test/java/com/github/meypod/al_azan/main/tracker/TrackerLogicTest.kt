@@ -6,6 +6,36 @@ import org.junit.Test
 import java.time.LocalDate
 
 class TrackerLogicTest {
+    @Test fun excelKeepsOnlyCompletedFarzWithinFortyDays() {
+        val start = LocalDate.of(2026, 1, 1)
+        val grid = attendanceGrid(listOf(
+            record(start.minusDays(1).toString(), Prayer.Asr, "Individual"),
+            record(start.toString(), Prayer.Fajr, "Jamaat"),
+            record(start.toString(), Prayer.Dhuhr, "Individual"),
+            record(start.toString(), Prayer.Asr, "Late"),
+            record(start.toString(), Prayer.Maghrib, "Missed"),
+            record(start.toString(), Prayer.Isha, "Excused"),
+            record(start.toString(), Prayer.Isha, "Individual", "Sunnah"),
+            record(start.plusDays(39).toString(), Prayer.Isha, "Qaza"),
+            record(start.plusDays(40).toString(), Prayer.Fajr, "Individual")
+        ), start)
+        assertEquals(4, grid.sumOf { row -> row.count { it } })
+        assertEquals(listOf(true, true, true, false, false), grid.first().toList())
+        assertEquals(true, grid.last()[4])
+    }
+
+    @Test fun bundledExcelTemplateRoundTrips() {
+        val start = LocalDate.of(2026, 1, 1)
+        val grid = Array(40) { day -> BooleanArray(5) { prayer -> (day + prayer) % 3 == 0 } }
+        val bytes = java.io.ByteArrayOutputStream()
+        java.io.File("src/main/assets/attendance-40.xlsx").inputStream().use {
+            AttendanceExport.write(it, bytes, start, grid)
+        }
+        val sheet = AttendanceSheet.read(bytes.toByteArray().inputStream())
+        assertEquals(start, sheet.start)
+        assertEquals(true, grid.contentDeepEquals(sheet.done))
+    }
+
     @Test fun importUsesDayOffsetsAndLeavesTodayAndFutureBlanksAlone() {
         val bytes = java.io.ByteArrayOutputStream()
         java.util.zip.ZipOutputStream(bytes).use { zip ->

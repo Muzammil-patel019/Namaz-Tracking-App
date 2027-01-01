@@ -9,7 +9,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.Button
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -20,7 +20,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.github.meypod.al_azan.R
 import com.github.meypod.al_azan.core.presentation.AlAzanTheme
-import com.github.meypod.al_azan.core.presentation.util.dropShadow2
+import androidx.compose.ui.graphics.luminance
+import com.github.meypod.al_azan.core.presentation.components.glassPanel
 
 @Composable
 fun ConfigHintCard(
@@ -33,9 +34,10 @@ fun ConfigHintCard(
     unresolvableTimes: Boolean = false,
 ) {
     Surface(
-        modifier = modifier.dropShadow2(MaterialTheme.shapes.extraLarge),
+        modifier = modifier.glassPanel(28.dp, MaterialTheme.colorScheme.surface.luminance() < .4f),
         shape = MaterialTheme.shapes.extraLarge,
-        tonalElevation = 2.dp,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = .44f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Column(
             Modifier
@@ -60,7 +62,7 @@ fun ConfigHintCard(
                 )
             }
             if (missingLocation) {
-                TextButton(onClick = onLocationClick, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = onLocationClick, modifier = Modifier.fillMaxWidth()) {
                     Icon(
                         painterResource(R.drawable.map_marker),
                         contentDescription = null,
@@ -70,7 +72,7 @@ fun ConfigHintCard(
                 }
             }
             if (missingCalculation || unresolvableTimes) {
-                TextButton(onClick = onCalculationClick, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = onCalculationClick, modifier = Modifier.fillMaxWidth()) {
                     Icon(
                         painterResource(R.drawable.settings),
                         contentDescription = null,
