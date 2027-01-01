@@ -1,5 +1,6 @@
 package com.github.meypod.al_azan.core.presentation.components
 
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
@@ -21,7 +22,7 @@ import com.github.meypod.al_azan.core.presentation.LOREM_IMPSUM_SHORT
 @Composable
 fun ACard(
     modifier: Modifier = Modifier,
-    color: Color = MaterialTheme.colorScheme.surface,
+    color: Color = MaterialTheme.colorScheme.surface.copy(alpha = .54f),
     tonalElevation: Dp = 0.dp,
     shadowElevation: Dp = 0.dp,
     compact: Boolean = false,
@@ -43,7 +44,8 @@ fun ACard(
         color = color,
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
-        shape = MaterialTheme.shapes.medium,
+        border = glassEdge(MaterialTheme.colorScheme.surface.luminance() < .4f),
+        shape = MaterialTheme.shapes.large,
     ) {
         content(cardPadding)
     }
@@ -72,9 +74,11 @@ fun ACard(
     Surface(
         onClick = onClick,
         modifier = modifier,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = .54f),
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
-        shape = MaterialTheme.shapes.medium,
+        border = glassEdge(MaterialTheme.colorScheme.surface.luminance() < .4f),
+        shape = MaterialTheme.shapes.large,
     ) {
         content(cardPadding)
     }

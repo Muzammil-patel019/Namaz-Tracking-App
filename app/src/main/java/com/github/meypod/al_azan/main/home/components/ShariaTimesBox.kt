@@ -1,5 +1,7 @@
 package com.github.meypod.al_azan.main.home.components
 
+import com.github.meypod.al_azan.core.presentation.components.glassPanel
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -82,10 +84,9 @@ private fun ShariaTimesCard(
     val classic = state.themeColor.isClassic()
 
     Surface(
-        modifier = if (classic) modifier else modifier.dropShadow2(MaterialTheme.shapes.extraLarge),
-        shape = if (classic) MaterialTheme.shapes.extraSmall else MaterialTheme.shapes.extraLarge,
-        color = if (classic) Color.Transparent else MaterialTheme.colorScheme.surface,
-        tonalElevation = if (classic) 0.dp else 2.dp,
+        modifier = modifier.glassPanel(28.dp, MaterialTheme.colorScheme.surface.luminance() < .4f),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = .38f),
     ) {
         val spacingPx = with(LocalDensity.current) {
             if (classic) dimensionResource(R.dimen.element_padding).roundToPx() else 0

@@ -1,5 +1,17 @@
 package com.github.meypod.al_azan.main.tracker
 
+import com.github.meypod.al_azan.core.presentation.components.GlassSky
+import com.github.meypod.al_azan.core.presentation.components.glassEdge
+import com.github.meypod.al_azan.core.presentation.components.glassPanel
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
+import kotlin.math.roundToInt
 import android.app.DatePickerDialog
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
@@ -83,6 +95,19 @@ fun TrackerScreen(home: HomeUiState, onAction: (HomeUiAction) -> Unit) {
     val balances by remember(dao) { dao.observeBalances() }.collectAsStateWithLifecycle(initialValue = emptyList())
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
+    val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val message = try {
+                withContext(Dispatchers.IO) {
+                    val stream = requireNotNull(context.contentResolver.openInputStream(uri))
+                    val (entries, older) = stream.bufferedReader().use { parseHistory(it.lineSequence()) }
+                    val count = dao.restore(entries, older)
+                    "Restored $count records. Existing entries kept."
+                }
+            } catch (e: Exception) { "Could not restore. Choose a My Namaz CSV." }
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        }
+    }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) scope.launch {
             try {
@@ -142,37 +167,29 @@ fun TrackerScreen(home: HomeUiState, onAction: (HomeUiAction) -> Unit) {
     Box(Modifier.fillMaxSize()) {
     GlassSky(darkGlass, phase)
     Scaffold(containerColor = Color.Transparent, contentColor = scheme.onSurface, bottomBar = {
-        NavigationBar(
-            modifier = Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)
-                .glassPanel(32.dp, darkGlass),
-            windowInsets = WindowInsets(0, 0, 0, 0),
-            containerColor = pane, tonalElevation = 0.dp
-        ) {
-            tabs.forEachIndexed { i, label ->
-                NavigationBarItem(colors = NavigationBarItemDefaults.colors(
-                    indicatorColor = scheme.primary.copy(alpha = .17f),
-                    selectedIconColor = scheme.primary, selectedTextColor = scheme.primary,
-                    unselectedTextColor = scheme.onSurfaceVariant, unselectedIconColor = scheme.onSurfaceVariant
-                ), selected = tab == i, onClick = { tab = i; if (i == 0) dayKey = today.toString(); if (i == 0 || i == 3) onAction(HomeUiAction.OnShowTodayClick) },
-                    icon = {
-                        val scale by animateFloatAsState(if (tab == i) 1.08f else 1f, spring(dampingRatio = 0.85f, stiffness = 450f), label = "nav icon")
-                        Icon(painterResource(icons[i]), contentDescription = null, modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
-                    }, label = { Text(label) })
-            }
+        GlassDock(tabs, icons, tab, darkGlass, pane) { index ->
+            tab = index
+            if (index == 0) dayKey = today.toString()
+            if (index == 0 || index == 3) onAction(HomeUiAction.OnShowTodayClick)
         }
     }) { padding ->
-        if (tab == 3) {
-            Box(Modifier.fillMaxSize().padding(padding)) { HomeScreen(home, onAction) }
-        } else key(tab) {
+        AnimatedContent(targetState = tab, transitionSpec = {
+            val direction = if (targetState > initialState) 1 else -1
+            (fadeIn(tween(205, 45)) + androidx.compose.animation.slideInHorizontally(tween(285)) { direction * it / 10 })
+                .togetherWith(fadeOut(tween(125)) + androidx.compose.animation.slideOutHorizontally(tween(190)) { -direction * it / 14 })
+        }, label = "Tab transition") { page ->
+        if (page == 3) {
+            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) { HomeScreen(home, onAction) }
+        } else {
             Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("My Namaz", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, letterSpacing = 1.sp)
-                        Text(when(tab) { 1 -> "Qaza"; 2 -> "Your progress"; else -> if (day == today) "Today" else "Prayer log" }, style = MaterialTheme.typography.headlineLarge, fontFamily = FontFamily.Serif)
+                        Text(when(page) { 1 -> "Qaza"; 2 -> "Your progress"; else -> if (day == today) "Today" else "Prayer log" }, style = MaterialTheme.typography.headlineLarge, fontFamily = FontFamily.Serif)
                     }
                     IconButton(onClick = { onAction(HomeUiAction.OnSettingsLinkClick) }) { Icon(painterResource(R.drawable.settings), "Settings") }
                 }
-                when (tab) {
+                when (page) {
                     0 -> {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { dayKey = day.minusDays(1).toString() }) { Icon(painterResource(R.drawable.arrow_back), "Previous day") }
@@ -334,6 +351,7 @@ fun TrackerScreen(home: HomeUiState, onAction: (HomeUiAction) -> Unit) {
                         }
                         Text("Current streak: ${currentStreak(logs, today)} days", style = MaterialTheme.typography.titleMedium)
                         OutlinedButton(onClick = { exportLauncher.launch("my-namaz-history.csv") }, modifier = Modifier.fillMaxWidth()) { Text("Export history (CSV)") }
+                        OutlinedButton(onClick = { restore.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Restore missing records from CSV") }
                         Text("Recent history", style = MaterialTheme.typography.titleLarge)
                         (0L..13L).forEach { offset ->
                             val date = today.minusDays(offset)
@@ -348,6 +366,7 @@ fun TrackerScreen(home: HomeUiState, onAction: (HomeUiAction) -> Unit) {
                 }
             }
         }
+    }
     }
     }
     editing?.let { prayer ->
@@ -365,41 +384,6 @@ fun TrackerScreen(home: HomeUiState, onAction: (HomeUiAction) -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Text("Enter missed prayers from before you began tracking. Do not include dated missed records."); OutlinedTextField(value = balanceText, onValueChange = { balanceText = it.filter(Char::isDigit).take(8) }, label = { Text("Remaining older prayers") }, singleLine = true) }
         }, confirmButton = { TextButton(enabled = amount != null, onClick = { if (amount != null) scope.launch { dao.putBalance(QazaBalance(prayer.name, amount)) }; balanceEditing = null }) { Text("Save") } }, dismissButton = { TextButton(onClick = { balanceEditing = null }) { Text("Cancel") } })
     }
-}
-
-// The backdrop alone is blurred. Text and icons stay crisp on every API level.
-@Composable
-private fun GlassSky(dark: Boolean, phase: Float) {
-    val base = if (dark) Color(0xFF091820) else Color(0xFFEDF6F7)
-    val teal = if (dark) Color(0xFF105B63) else Color(0xFF83D9CD)
-    val blue = if (dark) Color(0xFF323E68) else Color(0xFFB9C9F5)
-    val warm = if (dark) Color(0xFF503543) else Color(0xFFF6DCC0)
-    Canvas(Modifier.fillMaxSize().background(base).blur(26.dp)) {
-        val w = size.width
-        val h = size.height
-        fun pool(x: Float, y: Float, r: Float, color: Color) {
-            val at = Offset(w * x, h * y)
-            val radius = w * r
-            drawCircle(Brush.radialGradient(listOf(color, color.copy(alpha = 0f)), at, radius), radius, at)
-        }
-        pool(.06f + phase * .5f, .20f, .91f, teal)
-        pool(1.04f - phase * .25f, .45f, .93f, blue)
-        pool(.03f, .78f - phase * .14f, .68f, warm)
-        pool(.85f, 1.04f, .80f, teal)
-    }
-}
-
-private fun glassEdge(dark: Boolean) = BorderStroke(1.dp, Brush.linearGradient(listOf(
-    Color.White.copy(alpha = if (dark) .38f else .96f),
-    Color.White.copy(alpha = if (dark) .07f else .22f),
-    Color.White.copy(alpha = if (dark) .19f else .76f)
-)))
-
-private fun Modifier.glassPanel(radius: Dp, dark: Boolean): Modifier {
-    val shape = RoundedCornerShape(radius)
-    return clip(shape).background(Brush.verticalGradient(listOf(
-        Color.White.copy(alpha = if (dark) .11f else .32f), Color.Transparent
-    ))).border(glassEdge(dark), shape)
 }
 
 /** Tonal hero with a quiet radial glow inspired by Earshot's status panel. */
@@ -542,4 +526,73 @@ internal fun currentStreak(logs: List<PrayerLog>, today: LocalDate): Int {
     var count = 0
     while (complete(date)) { count++; date = date.minusDays(1) }
     return count
+}
+
+
+@Composable
+private fun GlassDock(labels: List<String>, icons: List<Int>, selected: Int, dark: Boolean, pane: Color, select: (Int) -> Unit) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val action by rememberUpdatedState(select)
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val position by animateFloatAsState(drag ?: selected.toFloat(),
+        spring(dampingRatio = .75f, stiffness = if (drag == null) 420f else 1400f), label = "Glass lens")
+    val stretch by animateFloatAsState(if (drag == null) 1f else 1.09f, spring(), label = "Lens stretch")
+    BoxWithConstraints(Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)
+        .fillMaxWidth().glassPanel(36.dp, dark).background(pane).padding(4.dp)
+        .pointerInput(rtl, labels.size) {
+            fun follow(x: Float) {
+                val fraction = x / size.width.coerceAtLeast(1)
+                drag = ((if (rtl) 1f - fraction else fraction) * labels.size - .5f).coerceIn(0f, labels.lastIndex.toFloat())
+            }
+            detectHorizontalDragGestures(
+                onDragStart = { follow(it.x) },
+                onDragCancel = { drag = null },
+                onDragEnd = { drag?.let { action(it.roundToInt()) }; drag = null },
+                onHorizontalDrag = { change, _ -> change.consume(); follow(change.position.x) }
+            )
+        }) {
+        val cell = maxWidth / labels.size
+        Box(Modifier.matchParentSize()) {
+            Box(Modifier.offset { IntOffset((position * cell.toPx()).roundToInt(), 0) }
+                .width(cell).fillMaxHeight().graphicsLayer { scaleX = stretch }
+                .glassPanel(32.dp, dark).background(Color.White.copy(alpha = if (dark) .14f else .48f)))
+        }
+        Row(Modifier.fillMaxWidth().selectableGroup()) {
+            labels.forEachIndexed { i, label ->
+                val active = (drag?.roundToInt() ?: selected) == i
+                val scale by animateFloatAsState(if (active) 1.12f else 1f, spring(.65f, 480f), label = "Icon lift")
+                val tint by animateColorAsState(if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, label = "Icon tint")
+                Column(Modifier.weight(1f).clip(CircleShape).selectable(selected == i, role = Role.Tab, onClick = { select(i) })
+                    .heightIn(min = 56.dp).padding(vertical = 7.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Icon(painterResource(icons[i]), null, Modifier.size(22.dp).graphicsLayer { scaleX = scale; scaleY = scale }, tint = tint)
+                    Text(label, style = MaterialTheme.typography.labelMedium, color = tint)
+                }
+            }
+        }
+    }
+}
+
+internal fun parseHistory(lines: Sequence<String>): Pair<List<PrayerLog>, List<QazaBalance>> {
+    val rows = lines.iterator()
+    require(rows.next().removePrefix("\uFEFF") == "date,prayer,kind,status,updated_at_ms,older_qaza_remaining")
+    val entries = mutableListOf<PrayerLog>()
+    val older = mutableListOf<QazaBalance>()
+    val names = trackedPrayers.map { it.name }
+    for (row in rows) {
+        require(row.length < 200 && entries.size + older.size < 100000)
+        val fields = row.split(',')
+        require(fields.size == 6)
+        val (day, prayer, kind, status, stamp) = fields
+        if (kind == "Older Qaza") {
+            require(prayer in names && day.isEmpty() && status.isEmpty() && stamp.isEmpty())
+            older.add(QazaBalance(prayer, fields[5].toInt().also { require(it >= 0) }))
+        } else {
+            require(LocalDate.parse(day).toString() == day && fields[5].isEmpty())
+            require(if (kind == "Farz") prayer in names && status in prayerStatuses && status != "Unrecorded"
+                else kind in optionalKinds && status == "Individual" && (if (kind == "Sunnah") prayer in names else prayer == kind))
+            entries.add(PrayerLog(day, prayer, kind, status, stamp.toLong()))
+        }
+    }
+    return entries to older
 }

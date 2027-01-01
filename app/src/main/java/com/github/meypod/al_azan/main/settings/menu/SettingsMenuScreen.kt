@@ -1,5 +1,15 @@
 package com.github.meypod.al_azan.main.settings.menu
 
+import com.github.meypod.al_azan.core.presentation.components.glassPanel
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
@@ -39,8 +49,8 @@ fun SettingsMenuScreen(
         title = stringResource(R.string.settings),
         onBackClick = { NavigationController.navigateBack() },
         modifier = modifier,
-        contentPadding = PaddingValues(0.dp),
-        verticalArrangement = Arrangement.Top,
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         MenuListItem(
             R.string.interface_settings,
@@ -99,16 +109,24 @@ private fun MenuListItem(
     @DrawableRes icon: Int,
     onClick: () -> Unit,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) .963f else 1f, spring(.68f, 540f), label = "Setting press")
+    val scheme = MaterialTheme.colorScheme
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.element_padding)),
         modifier = Modifier
-            .clickable(role = Role.Button, onClick = onClick)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .glassPanel(22.dp, scheme.surface.luminance() < .4f)
+            .background(scheme.surface.copy(alpha = .44f))
+            .clickable(interactionSource = interaction, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClick = onClick)
             .fillMaxWidth()
             .padding(14.dp),
     ) {
-        Icon(painterResource(icon), modifier = Modifier.size(30.dp), contentDescription = null)
-        Text(stringResource(stringRes), style = MaterialTheme.typography.bodyLarge)
+        Icon(painterResource(icon), modifier = Modifier.size(25.dp), tint = scheme.primary, contentDescription = null)
+        Text(stringResource(stringRes), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Icon(painterResource(R.drawable.arrow_forward), null, Modifier.size(17.dp), tint = scheme.onSurfaceVariant)
     }
 }
 

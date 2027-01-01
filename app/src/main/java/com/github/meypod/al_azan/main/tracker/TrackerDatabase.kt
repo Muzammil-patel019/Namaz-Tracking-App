@@ -43,6 +43,16 @@ abstract class TrackerDao {
     @Query("SELECT * FROM qaza_balance WHERE prayer = :prayer")
     abstract suspend fun balance(prayer: String): QazaBalance?
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun addMissing(entries: List<PrayerLog>): List<Long>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun addBalances(older: List<QazaBalance>): List<Long>
+
+    @Transaction
+    open suspend fun restore(entries: List<PrayerLog>, older: List<QazaBalance>): Int =
+        addMissing(entries).count { it != -1L } + addBalances(older).count { it != -1L }
+
     @Transaction
     open suspend fun completeQaza(prayer: String) {
         val entry = oldestMissed(prayer)
