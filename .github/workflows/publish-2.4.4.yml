@@ -1,0 +1,35 @@
+name: Publish verified My Namaz 2.4.4 preview
+on:
+  push:
+    branches: [publish-preview-2-4-4]
+    paths: ['.github/workflows/publish-2.4.4.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fetch verified artifact and apply the offline APK signature
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: Muzammil-patel019/Namaz-Tracking-App
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/artifacts/18399245903/zip > verified.zip
+          echo '5742d16b710234aaee512d14796789e1f02e8496cd9aefa78a8a780f0a0db188  verified.zip' | sha256sum -c -
+          unzip -q verified.zip My-Namaz-2.4.4-debug.apk SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          import zlib,base64
+          apk = Path('My-Namaz-2.4.4-debug.apk').read_bytes()
+          # Public APK signing block, alignment padding and ZIP end record only.
+          signature = zlib.decompress(base64.b64decode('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'))
+          Path("My-Namaz-2.4.4.apk").write_bytes(apk[:33921738] + signature[:-22] + apk[33925834:-22] + signature[-22:])
+          PY
+          echo '50872da81100257bf92db049d845478482f383cc49a80cc9f80a0dd91499971b  My-Namaz-2.4.4.apk' > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs My-Namaz-2.4.4.apk
+          gh release create v2.4.4-preview My-Namaz-2.4.4.apk SHA256SUMS.txt --target f0a1cf198c4d9b4ab1d030af80fb149972f7b0b9 --prerelease --title "My Namaz Glass 2.4.4" --notes "Android test build. Drag the floating tab selector or tap a tab. Times and Settings now use translucent panels. Progress can restore missing prayer and Qaza records from a My Namaz CSV. Before removing any older preview, export your history to Downloads and verify it. Version 2.4.3 used a different temporary signing certificate and requires a one-time reinstall. Reconfigure settings and reminders after reinstalling. Future updates must use the 2.4.4 certificate and the same package ID."
