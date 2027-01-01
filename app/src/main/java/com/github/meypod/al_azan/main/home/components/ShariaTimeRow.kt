@@ -1,5 +1,6 @@
 package com.github.meypod.al_azan.main.home.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,42 +59,16 @@ fun ShariaTimeRow(
 
             HighlightState.AfterHighlight -> MaterialTheme.colorScheme.onSurface
         }
-    } else {
-        when (state.highlightState) {
-            HighlightState.BeforeHighlight -> MaterialTheme.colorScheme.outline
-            HighlightState.Highlighted ->
-                if (state.themeColor == ThemeColor.Dynamic) {
-                    LightColorScheme.onTertiaryFixed
-                } else {
-                    MaterialTheme.colorScheme.onTertiaryFixed
-                }
-            HighlightState.AfterHighlight -> MaterialTheme.colorScheme.onSecondaryContainer
-        }
-    }
+    } else if (state.highlightState == HighlightState.BeforeHighlight) {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    } else MaterialTheme.colorScheme.onSurface
+    val tint = animateColorAsState(when (state.highlightState) {
+        HighlightState.Highlighted -> MaterialTheme.colorScheme.primary.copy(alpha = .21f)
+        HighlightState.BeforeHighlight -> MaterialTheme.colorScheme.surface.copy(alpha = .12f)
+        HighlightState.AfterHighlight -> Color.Transparent
+    }, label = "Prayer highlight")
     Row(
-        Modifier
-            .then(
-                if (classic) {
-                    Modifier
-                } else {
-                    when (state.highlightState) {
-                        HighlightState.BeforeHighlight -> Modifier.background(MaterialTheme.colorScheme.surfaceVariant)
-
-                        HighlightState.Highlighted -> {
-                            val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-                            Modifier
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .dropShadow2Up(shape)
-                                .clip(shape)
-                                .background(TertiaryFixed)
-                        }
-
-                        HighlightState.AfterHighlight -> Modifier.background(
-                            MaterialTheme.colorScheme.secondaryContainer,
-                        )
-                    }
-                },
-            )
+        Modifier.background(tint.value, RoundedCornerShape(22.dp))
             .then(
                 if (classic) {
                     Modifier

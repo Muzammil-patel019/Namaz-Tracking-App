@@ -1,5 +1,10 @@
 package com.github.meypod.al_azan.core.presentation.components
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
@@ -76,11 +81,20 @@ fun ScreenScaffold(
         verticalArrangement ?: Arrangement.spacedBy(dimensionResource(R.dimen.element_padding))
     val fallbackScrollState = rememberScrollState()
     val resolvedScrollState = if (scrollable) (scrollState ?: fallbackScrollState) else null
+    val scheme = MaterialTheme.colorScheme
+    val dark = scheme.surface.luminance() < .4f
+    Box(modifier.fillMaxSize()) {
+    GlassSky(dark, if (title.isEmpty()) 1f else .5f)
     Scaffold(
-        modifier = modifier,
+        containerColor = Color.Transparent,
+        contentColor = scheme.onSurface,
         snackbarHost = snackbarHost,
         topBar = {
             CenterAlignedTopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = scheme.surface.copy(alpha = .22f),
+                    scrolledContainerColor = scheme.surface.copy(alpha = .42f),
+                ),
                 navigationIcon = navigationIcon,
                 title = {
                     if (titleContent != null) {
@@ -129,11 +143,12 @@ fun ScreenScaffold(
             )
         }
     }
+    }
 }
 
 @Composable
 fun BackButton(onClick: () -> Unit) {
-    IconButton(onClick = onClick) {
+    IconButton(onClick = onClick, modifier = Modifier.glassPanel(28.dp, MaterialTheme.colorScheme.surface.luminance() < .4f)) {
         Icon(
             painterResource(R.drawable.arrow_back),
             contentDescription = stringResource(R.string.back_button),

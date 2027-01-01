@@ -1,5 +1,9 @@
 package com.github.meypod.al_azan.main.home.components
 
+import com.github.meypod.al_azan.core.presentation.components.glassPanel
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.background
 import android.icu.text.DateFormat
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -74,29 +78,17 @@ fun HomeHeader(
     // Held here, not in the date column: rotating moves that column between layouts, which would
     // otherwise close an open date picker.
     var pickingDate by rememberSaveable { mutableStateOf(false) }
-    val headerContentColor = if (classic) MaterialTheme.colorScheme.onSurface else Color.White
-    val countdownColor = if (classic) MaterialTheme.colorScheme.onSurface else DarkTertiary
-    val patternImage = rememberPatternImageBitmap(R.drawable.pattern)
-    val patternBackgroundColor =
-        colorResource(if (uiState.themeColor.isDark()) R.color.header_background_dark else R.color.header_background_light)
+    val scheme = MaterialTheme.colorScheme
+    val headerContentColor = scheme.onSurface
+    val countdownColor = scheme.primary
     Column(
-        Modifier
-            .fillMaxWidth()
-            .then(
-                if (classic) {
-                    Modifier
-                } else {
-                    Modifier.patternedBackground(
-                        pattern = patternImage,
-                        backgroundColor = patternBackgroundColor,
-                        patternAlpha = 0.03f,
-                    )
-                },
-            )
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+            .glassPanel(26.dp, scheme.surface.luminance() < .4f)
+            .background(scheme.surface.copy(alpha = .42f))
             .padding(dimensionResource(R.dimen.element_padding_compact)),
     ) {
         val iconButtonColors = IconButtonColors(
-            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            containerColor = scheme.secondaryContainer.copy(alpha = .54f),
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
             disabledContainerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
             disabledContentColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.6f),

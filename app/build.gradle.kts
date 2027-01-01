@@ -17,15 +17,16 @@ android {
         minSdk = 26
         compileSdk = 37
         targetSdk = 36
-        versionCode = 98
-        versionName = "2.4.1"
+        versionCode = 101
+        versionName = "2.4.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
         debug {
-            applicationIdSuffix = ".debug"
+            applicationIdSuffix = ".glass"
+            versionNameSuffix = "-preview"
         }
         release {
             isMinifyEnabled = true
