@@ -15,6 +15,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.background
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
@@ -129,10 +134,26 @@ fun TrackerScreen(home: HomeUiState, onAction: (HomeUiAction) -> Unit) {
             } catch (e: Exception) { Toast.makeText(context, "Could not save prayer", Toast.LENGTH_SHORT).show() }
         }
     }
-    Scaffold(bottomBar = {
-        NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+    val scheme = MaterialTheme.colorScheme
+    val darkGlass = scheme.surface.luminance() < .4f
+    val pane = if (darkGlass) Color(0x99142B36) else Color(0x9CFFFFFF)
+    val outline = glassEdge(darkGlass)
+    val phase by animateFloatAsState(tab / 3f, tween(560), label = "sky position")
+    Box(Modifier.fillMaxSize()) {
+    GlassSky(darkGlass, phase)
+    Scaffold(containerColor = Color.Transparent, contentColor = scheme.onSurface, bottomBar = {
+        NavigationBar(
+            modifier = Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)
+                .glassPanel(32.dp, darkGlass),
+            windowInsets = WindowInsets(0, 0, 0, 0),
+            containerColor = pane, tonalElevation = 0.dp
+        ) {
             tabs.forEachIndexed { i, label ->
-                NavigationBarItem(selected = tab == i, onClick = { tab = i; if (i == 0) dayKey = today.toString(); if (i == 0 || i == 3) onAction(HomeUiAction.OnShowTodayClick) },
+                NavigationBarItem(colors = NavigationBarItemDefaults.colors(
+                    indicatorColor = scheme.primary.copy(alpha = .17f),
+                    selectedIconColor = scheme.primary, selectedTextColor = scheme.primary,
+                    unselectedTextColor = scheme.onSurfaceVariant, unselectedIconColor = scheme.onSurfaceVariant
+                ), selected = tab == i, onClick = { tab = i; if (i == 0) dayKey = today.toString(); if (i == 0 || i == 3) onAction(HomeUiAction.OnShowTodayClick) },
                     icon = {
                         val scale by animateFloatAsState(if (tab == i) 1.08f else 1f, spring(dampingRatio = 0.85f, stiffness = 450f), label = "nav icon")
                         Icon(painterResource(icons[i]), contentDescription = null, modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
@@ -178,7 +199,7 @@ fun TrackerScreen(home: HomeUiState, onAction: (HomeUiAction) -> Unit) {
                                 )
                                 Box(contentAlignment = Alignment.Center) {
                                     CircularProgressIndicator(progress = { progress }, modifier = Modifier.size(80.dp), strokeWidth = 7.dp,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer, trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.22f))
+                                        color = Color.White, trackColor = Color.White.copy(alpha = 0.22f))
                                     Text(if (eligible == 0) "—" else "${(completed * 100) / eligible}%", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                                 }
                             }
@@ -187,10 +208,10 @@ fun TrackerScreen(home: HomeUiState, onAction: (HomeUiAction) -> Unit) {
                                     val status = farz.firstOrNull { it.prayer == prayer.name }?.status ?: "Unrecorded"
                                     val tint by animateColorAsState(
                                         when (status) {
-                                            in completedStatuses -> MaterialTheme.colorScheme.onPrimaryContainer
-                                            "Missed" -> MaterialTheme.colorScheme.error
-                                            "Excused" -> MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = .42f)
-                                            else -> MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = .14f)
+                                            in completedStatuses -> Color.White
+                                            "Missed" -> Color(0xFFFFB69C)
+                                            "Excused" -> Color.White.copy(alpha = .42f)
+                                            else -> Color.White.copy(alpha = .14f)
                                         },
                                         tween(220, delayMillis = index * 35), label = "prayer segment"
                                     )
@@ -200,7 +221,7 @@ fun TrackerScreen(home: HomeUiState, onAction: (HomeUiAction) -> Unit) {
                         }
                         if (day == today) {
                             val next = home.nextShariaTime
-                            if (next != null) Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+                            if (next != null) Surface(shape = RoundedCornerShape(16.dp), border = outline, color = pane, contentColor = scheme.onSurface) {
                                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Icon(painterResource(R.drawable.alarm), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                                     Column(Modifier.weight(1f)) {
@@ -258,7 +279,7 @@ fun TrackerScreen(home: HomeUiState, onAction: (HomeUiAction) -> Unit) {
                             Text("Includes marked missed prayers and your older balance.", style = MaterialTheme.typography.bodyMedium)
                         }
                         if (allQaza > 0) {
-                            OutlinedCard(shape = RoundedCornerShape(20.dp)) {
+                            Card(shape = RoundedCornerShape(20.dp), border = outline, colors = CardDefaults.cardColors(containerColor = pane, contentColor = scheme.onSurface)) {
                                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text("Daily Qaza goal", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
@@ -274,7 +295,7 @@ fun TrackerScreen(home: HomeUiState, onAction: (HomeUiAction) -> Unit) {
                         trackedPrayers.forEach { prayer ->
                             val count = qazaCount(prayer, logs, balances)
                             val historical = balances.firstOrNull { it.prayer == prayer.name }?.remaining ?: 0
-                            OutlinedCard(shape = RoundedCornerShape(20.dp)) {
+                            Card(shape = RoundedCornerShape(20.dp), border = outline, colors = CardDefaults.cardColors(containerColor = pane, contentColor = scheme.onSurface)) {
                                 Column(Modifier.fillMaxWidth().padding(14.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) { Text(prayer.i18n(), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium); AnimatedMetric("$count remaining", MaterialTheme.typography.titleMedium) }
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -317,7 +338,7 @@ fun TrackerScreen(home: HomeUiState, onAction: (HomeUiAction) -> Unit) {
                         (0L..13L).forEach { offset ->
                             val date = today.minusDays(offset)
                             val entries = logs.filter { it.day == date.toString() && it.kind == "Farz" }
-                            OutlinedCard(onClick = { dayKey = date.toString(); tab = 0 }, shape = RoundedCornerShape(18.dp)) {
+                            OutlinedCard(onClick = { dayKey = date.toString(); tab = 0 }, shape = RoundedCornerShape(18.dp), border = outline, colors = CardDefaults.outlinedCardColors(containerColor = pane, contentColor = scheme.onSurface)) {
                                 Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text(date.format(DateTimeFormatter.ofPattern("EEE, d MMM")), Modifier.weight(1f)); Text("${entries.count { it.status in completedStatuses }} / ${5 - entries.count { it.status == "Excused" }}")
                                 }
@@ -327,6 +348,7 @@ fun TrackerScreen(home: HomeUiState, onAction: (HomeUiAction) -> Unit) {
                 }
             }
         }
+    }
     }
     editing?.let { prayer ->
         AlertDialog(onDismissRequest = { editing = null }, title = { Text("Log ${prayer.i18n()}") }, text = {
@@ -345,14 +367,50 @@ fun TrackerScreen(home: HomeUiState, onAction: (HomeUiAction) -> Unit) {
     }
 }
 
+// The backdrop alone is blurred. Text and icons stay crisp on every API level.
+@Composable
+private fun GlassSky(dark: Boolean, phase: Float) {
+    val base = if (dark) Color(0xFF091820) else Color(0xFFEDF6F7)
+    val teal = if (dark) Color(0xFF105B63) else Color(0xFF83D9CD)
+    val blue = if (dark) Color(0xFF323E68) else Color(0xFFB9C9F5)
+    val warm = if (dark) Color(0xFF503543) else Color(0xFFF6DCC0)
+    Canvas(Modifier.fillMaxSize().background(base).blur(26.dp)) {
+        val w = size.width
+        val h = size.height
+        fun pool(x: Float, y: Float, r: Float, color: Color) {
+            val at = Offset(w * x, h * y)
+            val radius = w * r
+            drawCircle(Brush.radialGradient(listOf(color, color.copy(alpha = 0f)), at, radius), radius, at)
+        }
+        pool(.06f + phase * .5f, .20f, .91f, teal)
+        pool(1.04f - phase * .25f, .45f, .93f, blue)
+        pool(.03f, .78f - phase * .14f, .68f, warm)
+        pool(.85f, 1.04f, .80f, teal)
+    }
+}
+
+private fun glassEdge(dark: Boolean) = BorderStroke(1.dp, Brush.linearGradient(listOf(
+    Color.White.copy(alpha = if (dark) .38f else .96f),
+    Color.White.copy(alpha = if (dark) .07f else .22f),
+    Color.White.copy(alpha = if (dark) .19f else .76f)
+)))
+
+private fun Modifier.glassPanel(radius: Dp, dark: Boolean): Modifier {
+    val shape = RoundedCornerShape(radius)
+    return clip(shape).background(Brush.verticalGradient(listOf(
+        Color.White.copy(alpha = if (dark) .11f else .32f), Color.Transparent
+    ))).border(glassEdge(dark), shape)
+}
+
 /** Tonal hero with a quiet radial glow inspired by Earshot's status panel. */
 @Composable
 private fun TrackerHero(content: @Composable ColumnScope.() -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    Card(shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = scheme.primaryContainer, contentColor = scheme.onPrimaryContainer)) {
+    Card(modifier = Modifier.glassPanel(28.dp, scheme.surface.luminance() < .4f),
+        shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = Color(0xCB004F5B), contentColor = Color.White)) {
         Column(
             Modifier.fillMaxWidth().background(
-                Brush.radialGradient(listOf(scheme.primary.copy(alpha = .14f), Color.Transparent))
+                Brush.linearGradient(listOf(Color.White.copy(alpha = .17f), Color.Transparent, Color(0x3332D6CD)))
             ).padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp), content = content
         )
@@ -384,7 +442,8 @@ private fun PrayerStatusCard(prayer: Prayer, name: String, time: String?, status
         else -> scheme.primary
     }
     val background by animateColorAsState(
-        if (done) lerp(scheme.surfaceContainer, scheme.primary, .09f) else scheme.surfaceContainer,
+        if (done) lerp(scheme.surfaceContainer, scheme.primary, .13f).copy(alpha = .74f)
+        else if (scheme.surface.luminance() < .4f) Color(0x99142B36) else Color(0x94FFFFFF),
         tween(220), label = "prayer background"
     )
     val interaction = remember { MutableInteractionSource() }
@@ -392,7 +451,8 @@ private fun PrayerStatusCard(prayer: Prayer, name: String, time: String?, status
     val scale by animateFloatAsState(if (pressed) .985f else 1f, spring(dampingRatio = .84f, stiffness = 500f), label = "card press")
     Card(
         onClick = onDetails,
-        modifier = Modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale },
+        modifier = Modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }
+            .glassPanel(22.dp, scheme.surface.luminance() < .4f),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = background, contentColor = scheme.onSurface),
         interactionSource = interaction

@@ -32,12 +32,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p test-build
-          cp app/build/outputs/apk/debug/app-debug.apk test-build/My-Namaz-2.4.2-debug.apk
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose test-build/My-Namaz-2.4.2-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk test-build/My-Namaz-2.4.3-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose test-build/My-Namaz-2.4.3-debug.apk
           cd test-build
-          sha256sum My-Namaz-2.4.2-debug.apk > SHA256SUMS.txt
+          sha256sum My-Namaz-2.4.3-debug.apk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: My-Namaz-2.4.2-debug
+          name: My-Namaz-2.4.3-debug
           path: test-build/
           retention-days: 14

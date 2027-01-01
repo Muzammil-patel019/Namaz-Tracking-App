@@ -17,15 +17,15 @@ android {
         minSdk = 26
         compileSdk = 37
         targetSdk = 36
-        versionCode = 99
-        versionName = "2.4.2"
+        versionCode = 100
+        versionName = "2.4.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
         debug {
-            applicationIdSuffix = ".preview"
+            applicationIdSuffix = ".glass"
             versionNameSuffix = "-preview"
         }
         release {
