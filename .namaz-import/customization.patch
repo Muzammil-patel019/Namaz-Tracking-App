@@ -1,0 +1,559 @@
+diff --git a/MY_NAMAZ_README.md b/MY_NAMAZ_README.md
+new file mode 100644
+index 0000000..e3d9425
+--- /dev/null
++++ b/MY_NAMAZ_README.md
+@@ -0,0 +1,22 @@
++# My Namaz — development preview
++
++Based on meypod/al-azan-compose commit 8a18a07 (2026-11-03), AGPL-3.0; upstream source and notices are preserved. The new source is also under AGPL-3.0. No code from other applications was copied. Application ID changed to `com.mynamaz.tracker` to avoid replacing the original installation.
++
++## Simple workflow
++- **Today:** five Farz prayers, quick checkbox for individual completion; tap the row for Jamaat, Late, Missed, Qaza, Excused or clear. Date selection and optional Sunnah (per prayer), Witr, Nafl, Tahajjud and fasting logs.
++- **Qaza:** dated missed prayers plus manually entered older balances; paying one updates the oldest dated missed prayer before the older balance. A daily Qaza goal (1–100) shows an estimated number of days remaining, assuming no new missed prayers. Do not enter already logged missed prayers into the older balance.
++- **Progress:** 7/30/365-day summaries, Jamaat and missed counts, streak and recent editable history, CSV export. Unrecorded days remain unknown rather than missed.
++- **Times:** original Al-Azan prayer time screen and navigation, offline location, calculation settings, Qibla, widgets and reminders. Existing onboarding is unchanged.
++
++Room stores prayer logs and older balances on-device. The original settings storage remains separate. Base app includes no internet permission. CSV contains private prayer history, so choose its destination carefully. Original settings backup does not include the new Room database; restore, encrypted backups, fingerprint lock, and automated lifetime calculator are not included in this preview. New tracker UI is English-only except the inherited localized prayer names. Qaza status is manually determined by the user, not inferred from timing.
++
++## Build status
++Debug assembly succeeded with Gradle 9.6.1, AGP 9.5.0, JDK 21 (Temurin), Android SDK platform 37 and build tools 36.0.0. For this executor only, Maven dependencies were cached locally and the daemon JVM vendor restriction was temporarily bypassed; original portable repository and JVM settings have been restored in this source archive. APK signature (v2), archive integrity, package ID, launch activity and Android API metadata verified. Room generated its schema and implementation. Minimum Android API 26 (Android 8.0); target API 36. This is a debug-signed private testing build. No phone/emulator or unit test execution was performed. Some inherited deprecated Android APIs emitted compiler warnings.
++
++To verify on a suitable Android development machine, install a supported JDK 21 (the upstream toolchain specifies JetBrains), Android SDK platform 37, and use Android Studio compatible with AGP 9.5.0. Ensure Gradle and Maven repositories are reachable. Run:
++
++```
++./gradlew :app:assembleDebug :app:testDebugUnitTest
++```
++
++Then install `app/build/outputs/apk/debug/app-debug.apk` on a test device. Check Room schema generation, app launch, database persistence after restart, date rollover, Qaza counter, CSV, navigation, notification/Adhan scheduling, widgets, and Qibla. Review the upstream license and attribution obligations before distribution.
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 31a9522..2adbed9 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -13,7 +13,7 @@ android {
+     compileSdk { version = release(37) }
+ 
+     defaultConfig {
+-        applicationId = "com.github.meypod.al_azan"
++        applicationId = "com.mynamaz.tracker"
+         minSdk = 26
+         compileSdk = 37
+         targetSdk = 36
+@@ -101,7 +101,12 @@ val banMutableCollectionTypes = tasks.register("banMutableCollectionTypes") {
+ 
+ tasks.named("check") { dependsOn(banMutableCollectionTypes) }
+ 
++ksp { arg("room.schemaLocation", "$projectDir/schemas") }
++
+ dependencies {
++    implementation("androidx.room:room-runtime:2.8.4")
++    implementation("androidx.room:room-ktx:2.8.4")
++    ksp("androidx.room:room-compiler:2.8.4")
+     implementation(libs.androidx.core.ktx)
+     implementation(libs.androidx.lifecycle.runtime.ktx)
+     implementation(libs.androidx.lifecycle.process)
+diff --git a/app/schemas/com.github.meypod.al_azan.main.tracker.TrackerDatabase/1.json b/app/schemas/com.github.meypod.al_azan.main.tracker.TrackerDatabase/1.json
+new file mode 100644
+index 0000000..eb27d3b
+--- /dev/null
++++ b/app/schemas/com.github.meypod.al_azan.main.tracker.TrackerDatabase/1.json
+@@ -0,0 +1,81 @@
++{
++  "formatVersion": 1,
++  "database": {
++    "version": 1,
++    "identityHash": "f95763cd2870528bd0c45b1b07ac0df1",
++    "entities": [
++      {
++        "tableName": "prayer_log",
++        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`day` TEXT NOT NULL, `prayer` TEXT NOT NULL, `kind` TEXT NOT NULL, `status` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`day`, `prayer`, `kind`))",
++        "fields": [
++          {
++            "fieldPath": "day",
++            "columnName": "day",
++            "affinity": "TEXT",
++            "notNull": true
++          },
++          {
++            "fieldPath": "prayer",
++            "columnName": "prayer",
++            "affinity": "TEXT",
++            "notNull": true
++          },
++          {
++            "fieldPath": "kind",
++            "columnName": "kind",
++            "affinity": "TEXT",
++            "notNull": true
++          },
++          {
++            "fieldPath": "status",
++            "columnName": "status",
++            "affinity": "TEXT",
++            "notNull": true
++          },
++          {
++            "fieldPath": "updatedAt",
++            "columnName": "updatedAt",
++            "affinity": "INTEGER",
++            "notNull": true
++          }
++        ],
++        "primaryKey": {
++          "autoGenerate": false,
++          "columnNames": [
++            "day",
++            "prayer",
++            "kind"
++          ]
++        }
++      },
++      {
++        "tableName": "qaza_balance",
++        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`prayer` TEXT NOT NULL, `remaining` INTEGER NOT NULL, PRIMARY KEY(`prayer`))",
++        "fields": [
++          {
++            "fieldPath": "prayer",
++            "columnName": "prayer",
++            "affinity": "TEXT",
++            "notNull": true
++          },
++          {
++            "fieldPath": "remaining",
++            "columnName": "remaining",
++            "affinity": "INTEGER",
++            "notNull": true
++          }
++        ],
++        "primaryKey": {
++          "autoGenerate": false,
++          "columnNames": [
++            "prayer"
++          ]
++        }
++      }
++    ],
++    "setupQueries": [
++      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
++      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'f95763cd2870528bd0c45b1b07ac0df1')"
++    ]
++  }
++}
+\ No newline at end of file
+diff --git a/app/src/main/java/com/github/meypod/al_azan/main/MainNavigation.kt b/app/src/main/java/com/github/meypod/al_azan/main/MainNavigation.kt
+index 0b0356d..4fbcf1d 100644
+--- a/app/src/main/java/com/github/meypod/al_azan/main/MainNavigation.kt
++++ b/app/src/main/java/com/github/meypod/al_azan/main/MainNavigation.kt
+@@ -32,7 +32,7 @@ import com.github.meypod.al_azan.main.about.AboutViewModel
+ import com.github.meypod.al_azan.main.counter.CounterScreen
+ import com.github.meypod.al_azan.main.counter.CounterViewModel
+ import com.github.meypod.al_azan.main.home.HomePermissionGate
+-import com.github.meypod.al_azan.main.home.HomeScreen
++import com.github.meypod.al_azan.main.tracker.TrackerScreen
+ import com.github.meypod.al_azan.main.home.HomeViewModel
+ import com.github.meypod.al_azan.main.home.RamadanNoticeGate
+ import com.github.meypod.al_azan.main.location.LocationScreen
+@@ -126,7 +126,7 @@ fun MainNavigation(
+             entry<Route.Main.Home> {
+                 val vm = hiltViewModel<HomeViewModel>()
+                 val s by vm.uiState.collectAsStateWithLifecycle()
+-                HomeScreen(s, vm::onAction)
++                TrackerScreen(s, vm::onAction)
+                 HomePermissionGate(
+                     isDontAskAgain = vm::isDontAskAgain,
+                     onDontAskAgain = vm::onPermissionDontAskAgain,
+diff --git a/app/src/main/java/com/github/meypod/al_azan/main/tracker/TrackerDatabase.kt b/app/src/main/java/com/github/meypod/al_azan/main/tracker/TrackerDatabase.kt
+new file mode 100644
+index 0000000..aaf6abc
+--- /dev/null
++++ b/app/src/main/java/com/github/meypod/al_azan/main/tracker/TrackerDatabase.kt
+@@ -0,0 +1,69 @@
++package com.github.meypod.al_azan.main.tracker
++
++import android.content.Context
++import androidx.room.Database
++import androidx.room.Dao
++import androidx.room.Entity
++import androidx.room.Insert
++import androidx.room.OnConflictStrategy
++import androidx.room.PrimaryKey
++import androidx.room.Query
++import androidx.room.Room
++import androidx.room.RoomDatabase
++import androidx.room.Transaction
++import kotlinx.coroutines.flow.Flow
++
++// Each dated prayer has one record. Unrecorded prayers are intentionally not treated as missed.
++@Entity(tableName = "prayer_log", primaryKeys = ["day", "prayer", "kind"])
++data class PrayerLog(val day: String, val prayer: String, val kind: String, val status: String, val updatedAt: Long)
++
++@Entity(tableName = "qaza_balance")
++data class QazaBalance(@PrimaryKey val prayer: String, val remaining: Int)
++
++@Dao
++abstract class TrackerDao {
++    @Query("SELECT * FROM prayer_log ORDER BY day DESC, prayer")
++    abstract fun observeLogs(): Flow<List<PrayerLog>>
++
++    @Query("SELECT * FROM qaza_balance")
++    abstract fun observeBalances(): Flow<List<QazaBalance>>
++
++    @Insert(onConflict = OnConflictStrategy.REPLACE)
++    abstract suspend fun put(log: PrayerLog)
++
++    @Query("DELETE FROM prayer_log WHERE day = :day AND prayer = :prayer AND kind = :kind")
++    abstract suspend fun clear(day: String, prayer: String, kind: String)
++
++    @Insert(onConflict = OnConflictStrategy.REPLACE)
++    abstract suspend fun putBalance(balance: QazaBalance)
++
++    @Query("SELECT * FROM prayer_log WHERE prayer = :prayer AND kind = 'Farz' AND status = 'Missed' ORDER BY day LIMIT 1")
++    abstract suspend fun oldestMissed(prayer: String): PrayerLog?
++
++    @Query("SELECT * FROM qaza_balance WHERE prayer = :prayer")
++    abstract suspend fun balance(prayer: String): QazaBalance?
++
++    @Transaction
++    open suspend fun completeQaza(prayer: String) {
++        val entry = oldestMissed(prayer)
++        if (entry != null) {
++            put(entry.copy(status = "Qaza", updatedAt = System.currentTimeMillis()))
++        } else {
++            val old = balance(prayer) ?: return
++            if (old.remaining > 0) putBalance(old.copy(remaining = old.remaining - 1))
++        }
++    }
++}
++
++@Database(entities = [PrayerLog::class, QazaBalance::class], version = 1, exportSchema = true)
++abstract class TrackerDatabase : RoomDatabase() {
++    abstract fun trackerDao(): TrackerDao
++
++    companion object {
++        @Volatile private var instance: TrackerDatabase? = null
++        fun get(context: Context): TrackerDatabase = instance ?: synchronized(this) {
++            instance ?: Room.databaseBuilder(context.applicationContext, TrackerDatabase::class.java, "namaz-tracker.db")
++                .build().also { instance = it }
++        }
++    }
++}
+diff --git a/app/src/main/java/com/github/meypod/al_azan/main/tracker/TrackerScreen.kt b/app/src/main/java/com/github/meypod/al_azan/main/tracker/TrackerScreen.kt
+new file mode 100644
+index 0000000..ce4e47b
+--- /dev/null
++++ b/app/src/main/java/com/github/meypod/al_azan/main/tracker/TrackerScreen.kt
+@@ -0,0 +1,274 @@
++package com.github.meypod.al_azan.main.tracker
++
++import android.app.DatePickerDialog
++import android.widget.Toast
++import androidx.activity.compose.rememberLauncherForActivityResult
++import androidx.activity.result.contract.ActivityResultContracts
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.withContext
++import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.rememberScrollState
++import androidx.compose.foundation.verticalScroll
++import androidx.compose.material3.*
++import androidx.compose.runtime.*
++import androidx.compose.runtime.saveable.rememberSaveable
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.res.painterResource
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.unit.dp
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import com.github.meypod.al_azan.R
++import com.github.meypod.al_azan.core.domain.model.adhan.Prayer
++import com.github.meypod.al_azan.core.domain.model.adhan.i18n
++import com.github.meypod.al_azan.main.home.HomeScreen
++import com.github.meypod.al_azan.main.home.HomeUiAction
++import com.github.meypod.al_azan.main.home.HomeUiState
++import kotlinx.coroutines.launch
++import java.time.LocalDate
++import java.time.Instant
++import java.time.ZoneId
++import java.time.format.DateTimeFormatter
++import java.util.Locale
++
++internal val trackedPrayers = listOf(Prayer.Fajr, Prayer.Dhuhr, Prayer.Asr, Prayer.Maghrib, Prayer.Isha)
++internal val prayerStatuses = listOf("Individual", "Jamaat", "Late", "Missed", "Qaza", "Excused", "Unrecorded")
++internal val completedStatuses = setOf("Individual", "Jamaat", "Late", "Qaza")
++private val optionalKinds = listOf("Sunnah", "Witr", "Nafl", "Tahajjud", "Fasting")
++
++@Composable
++fun TrackerScreen(home: HomeUiState, onAction: (HomeUiAction) -> Unit) {
++    val context = LocalContext.current
++    val dao = remember(context) { TrackerDatabase.get(context).trackerDao() }
++    val logs by dao.observeLogs().collectAsStateWithLifecycle(initialValue = emptyList())
++    val balances by dao.observeBalances().collectAsStateWithLifecycle(initialValue = emptyList())
++    val scope = rememberCoroutineScope()
++    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
++        if (uri != null) scope.launch {
++            try {
++                withContext(Dispatchers.IO) {
++                    val data = buildString {
++                        appendLine("date,prayer,kind,status,updated_at_ms,older_qaza_remaining")
++                        logs.forEach { appendLine("${it.day},${it.prayer},${it.kind},${it.status},${it.updatedAt},") }
++                        balances.forEach { appendLine(",${it.prayer},Older Qaza,,,${it.remaining}") }
++                    }
++                    requireNotNull(context.contentResolver.openOutputStream(uri)).bufferedWriter().use { it.write(data) }
++                }
++                Toast.makeText(context, "Prayer history exported", Toast.LENGTH_SHORT).show()
++            } catch (e: Exception) { Toast.makeText(context, "Could not export history", Toast.LENGTH_SHORT).show() }
++        }
++    }
++    val today = Instant.ofEpochMilli(home.currentInstant.toEpochMilliseconds()).atZone(ZoneId.systemDefault()).toLocalDate()
++    var dayKey by rememberSaveable { mutableStateOf(today.toString()) }
++    val day = LocalDate.parse(dayKey).coerceAtMost(today)
++    var tab by rememberSaveable { mutableIntStateOf(0) }
++    var editing by remember { mutableStateOf<Prayer?>(null) }
++    var balanceEditing by remember { mutableStateOf<Prayer?>(null) }
++    var balanceText by remember { mutableStateOf("") }
++    var showExtras by rememberSaveable { mutableStateOf(false) }
++    var period by rememberSaveable { mutableIntStateOf(30) }
++    val trackerPrefs = remember(context) { context.getSharedPreferences("tracker_preferences", android.content.Context.MODE_PRIVATE) }
++    var dailyQazaGoal by remember { mutableIntStateOf(trackerPrefs.getInt("daily_qaza_goal", 5).coerceIn(1, 100)) }
++    val tabs = listOf("Today", "Qaza", "Progress", "Times")
++    val icons = listOf(R.drawable.baseline_check_24, R.drawable.counter, R.drawable.calendar_month_outline, R.drawable.alarm)
++    val dayLogs = logs.filter { it.day == day.toString() }
++    val farz = dayLogs.filter { it.kind == "Farz" }
++    val completed = farz.count { it.status in completedStatuses }
++    val excused = farz.count { it.status == "Excused" }
++    val remaining = 5 - excused
++    val allQaza = trackedPrayers.sumOf { p -> qazaCount(p, logs, balances) }
++    fun saveStatus(prayer: Prayer, status: String) {
++        val date = day.toString()
++        scope.launch {
++            try {
++                if (status == "Unrecorded") dao.clear(date, prayer.name, "Farz")
++                else dao.put(PrayerLog(date, prayer.name, "Farz", status, System.currentTimeMillis()))
++            } catch (e: Exception) { Toast.makeText(context, "Could not save prayer", Toast.LENGTH_SHORT).show() }
++        }
++    }
++    Scaffold(bottomBar = {
++        NavigationBar {
++            tabs.forEachIndexed { i, label ->
++                NavigationBarItem(selected = tab == i, onClick = { tab = i; if (i == 0 || i == 3) onAction(HomeUiAction.OnShowTodayClick) },
++                    icon = { Icon(painterResource(icons[i]), contentDescription = null) }, label = { Text(label) })
++            }
++        }
++    }) { padding ->
++        if (tab == 3) {
++            Box(Modifier.fillMaxSize().padding(padding)) { HomeScreen(home, onAction) }
++        } else Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
++            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
++                Column(Modifier.weight(1f)) {
++                    Text("My Namaz", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
++                    Text(when(tab) { 1 -> "Missed prayer balance"; 2 -> "Your prayer history"; else -> "Daily prayer tracker" }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
++                }
++                IconButton(onClick = { onAction(HomeUiAction.OnSettingsLinkClick) }) { Icon(painterResource(R.drawable.settings), "Settings") }
++            }
++            when (tab) {
++                0 -> {
++                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
++                        IconButton(onClick = { dayKey = day.minusDays(1).toString() }) { Icon(painterResource(R.drawable.arrow_back), "Previous day") }
++                        TextButton(onClick = {
++                            DatePickerDialog(context, { _, y, m, d -> dayKey = LocalDate.of(y, m + 1, d).coerceAtMost(today).toString() }, day.year, day.monthValue - 1, day.dayOfMonth).apply { datePicker.maxDate = System.currentTimeMillis() }.show()
++                        }) { Text(if (day == today) "Today · ${day.format(DateTimeFormatter.ofPattern("d MMM"))}" else day.format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy"))) }
++                        IconButton(enabled = day < today, onClick = { dayKey = day.plusDays(1).toString() }) { Icon(painterResource(R.drawable.arrow_forward), "Next day") }
++                    }
++                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
++                        Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
++                            Column(Modifier.weight(1f)) {
++                                Text("Farz prayers", style = MaterialTheme.typography.labelLarge)
++                                Text("$completed / $remaining", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
++                                Text(if (excused > 0) "$excused excused" else "${remaining - completed} remaining")
++                            }
++                            CircularProgressIndicator(progress = { if (remaining == 0) 0f else completed.toFloat() / remaining }, modifier = Modifier.size(70.dp), strokeWidth = 7.dp)
++                        }
++                    }
++                    if (day == today) {
++                        val next = home.nextShariaTime
++                        if (next != null) Text("Next: ${next.prayer.i18n()} · ${home.countdownText}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
++                        if (!home.isCalculationConfigured) OutlinedButton(onClick = { onAction(HomeUiAction.OnLocationTextClick) }) { Text("Set location for prayer timings") }
++                    }
++                    trackedPrayers.forEach { prayer ->
++                        val status = farz.firstOrNull { it.prayer == prayer.name }?.status ?: "Unrecorded"
++                        val time = if (day == today && Instant.ofEpochMilli(home.viewingInstant.toEpochMilliseconds()).atZone(ZoneId.systemDefault()).toLocalDate() == today) home.shariaTimes?.forPrayer(prayer)?.let {
++                            Instant.ofEpochMilli(it.toEpochMilliseconds()).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern(if (home.is24Hour) "HH:mm" else "h:mm a", Locale.getDefault()))
++                        } else null
++                        OutlinedCard(onClick = { editing = prayer }) {
++                            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
++                                Column(Modifier.weight(1f)) {
++                                    Text(prayer.i18n(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
++                                    if (time != null) Text(time, style = MaterialTheme.typography.bodySmall)
++                                }
++                                Text(if (status == "Unrecorded") "Details" else status, modifier = Modifier.padding(start = 8.dp), color = if (status == "Missed") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
++                                Checkbox(checked = status in completedStatuses, onCheckedChange = { checked ->
++                                    if (checked && status == "Unrecorded") saveStatus(prayer, "Individual") else editing = prayer
++                                })
++                            }
++                        }
++                    }
++                    if (day != today) TextButton(onClick = { dayKey = today.toString() }) { Text("Return to today") }
++                    OutlinedButton(onClick = { showExtras = !showExtras }, modifier = Modifier.fillMaxWidth()) { Text(if (showExtras) "Hide optional worship" else "Optional worship · Sunnah, Witr & more") }
++                    if (showExtras) optionalKinds.forEach { kind ->
++                        if (kind == "Sunnah") trackedPrayers.forEach { prayer ->
++                            OptionalRow("${prayer.i18n()} Sunnah", dayLogs.any { it.prayer == prayer.name && it.kind == kind }) { checked ->
++                                scope.launch { if (checked) dao.put(PrayerLog(day.toString(), prayer.name, kind, "Individual", System.currentTimeMillis())) else dao.clear(day.toString(), prayer.name, kind) }
++                            }
++                        } else OptionalRow(kind, dayLogs.any { it.kind == kind }) { checked ->
++                            scope.launch { if (checked) dao.put(PrayerLog(day.toString(), kind, kind, "Individual", System.currentTimeMillis())) else dao.clear(day.toString(), kind, kind) }
++                        }
++                    }
++                }
++                1 -> {
++                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
++                        Column(Modifier.fillMaxWidth().padding(20.dp)) { Text("Outstanding Qaza"); Text(allQaza.toString(), style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold); Text("Includes marked missed prayers and your older balance.") }
++                    }
++                    if (allQaza > 0) {
++                        OutlinedCard {
++                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
++                                Row(verticalAlignment = Alignment.CenterVertically) {
++                                    Text("Daily Qaza goal", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
++                                    IconButton(enabled = dailyQazaGoal > 1, onClick = { dailyQazaGoal--; trackerPrefs.edit().putInt("daily_qaza_goal", dailyQazaGoal).apply() }) { Icon(painterResource(R.drawable.minus), "Decrease goal") }
++                                    Text(dailyQazaGoal.toString(), fontWeight = FontWeight.Bold)
++                                    IconButton(enabled = dailyQazaGoal < 100, onClick = { dailyQazaGoal++; trackerPrefs.edit().putInt("daily_qaza_goal", dailyQazaGoal).apply() }) { Icon(painterResource(R.drawable.add), "Increase goal") }
++                                }
++                                val days = (allQaza.toLong() + dailyQazaGoal - 1) / dailyQazaGoal
++                                Text("About $days days at this pace, with no new missed prayers.", style = MaterialTheme.typography.bodySmall)
++                            }
++                        }
++                    }
++                    trackedPrayers.forEach { prayer ->
++                        val count = qazaCount(prayer, logs, balances)
++                        val historical = balances.firstOrNull { it.prayer == prayer.name }?.remaining ?: 0
++                        OutlinedCard {
++                            Column(Modifier.fillMaxWidth().padding(14.dp)) {
++                                Row(verticalAlignment = Alignment.CenterVertically) { Text(prayer.i18n(), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium); Text("$count remaining", fontWeight = FontWeight.Bold) }
++                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
++                                    TextButton(onClick = { balanceText = historical.toString(); balanceEditing = prayer }) { Text("Older balance: $historical") }
++                                    Button(enabled = count > 0, onClick = { scope.launch { dao.completeQaza(prayer.name) } }) { Text("Prayed one") }
++                                }
++                            }
++                        }
++                    }
++                    Text("Completing Qaza first updates your oldest dated missed prayer, then reduces your older balance. Unrecorded days are never automatically counted as missed.", style = MaterialTheme.typography.bodySmall)
++                }
++                2 -> {
++                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(7,30,365).forEach { n -> FilterChip(selected = period == n, onClick = { period = n }, label = { Text("$n days") }) } }
++                    val start = today.minusDays(period.toLong() - 1)
++                    val records = logs.filter { it.kind == "Farz" && it.day >= start.toString() && it.day <= today.toString() }
++                    val done = records.count { it.status in completedStatuses }
++                    val missed = records.count { it.status == "Missed" }
++                    val exempt = records.count { it.status == "Excused" }
++                    val jamaat = records.count { it.status == "Jamaat" }
++                    val unknown = period * 5 - records.size
++                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
++                        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
++                            Text("Recorded prayer progress", style = MaterialTheme.typography.titleMedium)
++                            Text("$done completed", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
++                            Text("$jamaat Jamaat · $missed missed · $exempt excused")
++                            Text("$unknown unrecorded — not counted as missed")
++                            LinearProgressIndicator(progress = { done.toFloat() / (period * 5 - exempt).coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth())
++                        }
++                    }
++                    trackedPrayers.forEach { prayer ->
++                        val subset = records.filter { it.prayer == prayer.name }
++                        val n = subset.count { it.status in completedStatuses }
++                        val eligible = (period - subset.count { it.status == "Excused" }).coerceAtLeast(1)
++                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
++                            Row(Modifier.fillMaxWidth()) { Text(prayer.i18n(), Modifier.weight(1f)); Text("$n / $eligible") }
++                            LinearProgressIndicator(progress = { n.toFloat() / eligible }, modifier = Modifier.fillMaxWidth())
++                        }
++                    }
++                    Text("Current streak: ${currentStreak(logs, today)} days", style = MaterialTheme.typography.titleMedium)
++                    OutlinedButton(onClick = { exportLauncher.launch("my-namaz-history.csv") }, modifier = Modifier.fillMaxWidth()) { Text("Export history (CSV)") }
++                    Text("Recent history", style = MaterialTheme.typography.titleLarge)
++                    (0L..13L).forEach { offset ->
++                        val date = today.minusDays(offset)
++                        val entries = logs.filter { it.day == date.toString() && it.kind == "Farz" }
++                        OutlinedCard(onClick = { dayKey = date.toString(); tab = 0 }) {
++                            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
++                                Text(date.format(DateTimeFormatter.ofPattern("EEE, d MMM")), Modifier.weight(1f)); Text("${entries.count { it.status in completedStatuses }} / ${5 - entries.count { it.status == "Excused" }}")
++                            }
++                        }
++                    }
++                }
++            }
++        }
++    }
++    editing?.let { prayer ->
++        AlertDialog(onDismissRequest = { editing = null }, title = { Text("Log ${prayer.i18n()}") }, text = {
++            Column(Modifier.verticalScroll(rememberScrollState())) {
++                prayerStatuses.forEach { status ->
++                    TextButton(onClick = { saveStatus(prayer, status); editing = null }, modifier = Modifier.fillMaxWidth()) { Text(if (status == "Unrecorded") "Clear record" else status) }
++                }
++            }
++        }, confirmButton = {}, dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } })
++    }
++    balanceEditing?.let { prayer ->
++        val amount = balanceText.toIntOrNull()
++        AlertDialog(onDismissRequest = { balanceEditing = null }, title = { Text("Older ${prayer.i18n()} Qaza") }, text = {
++            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Text("Enter missed prayers from before you began tracking. Do not include dated missed records."); OutlinedTextField(value = balanceText, onValueChange = { balanceText = it.filter(Char::isDigit).take(8) }, label = { Text("Remaining older prayers") }, singleLine = true) }
++        }, confirmButton = { TextButton(enabled = amount != null, onClick = { if (amount != null) scope.launch { dao.putBalance(QazaBalance(prayer.name, amount)) }; balanceEditing = null }) { Text("Save") } }, dismissButton = { TextButton(onClick = { balanceEditing = null }) { Text("Cancel") } })
++    }
++}
++
++@Composable
++private fun OptionalRow(label: String, checked: Boolean, change: (Boolean) -> Unit) {
++    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Checkbox(checked, change); Text(label) }
++}
++
++internal fun qazaCount(prayer: Prayer, logs: List<PrayerLog>, balances: List<QazaBalance>): Int =
++    logs.count { it.prayer == prayer.name && it.kind == "Farz" && it.status == "Missed" } + (balances.firstOrNull { it.prayer == prayer.name }?.remaining ?: 0)
++
++// Today's incomplete day does not prematurely break a previously earned streak.
++internal fun currentStreak(logs: List<PrayerLog>, today: LocalDate): Int {
++    val byDate = logs.filter { it.kind == "Farz" }.groupBy { it.day }
++    fun complete(date: LocalDate): Boolean {
++        val rows = byDate[date.toString()] ?: return false
++        return trackedPrayers.all { prayer -> rows.any { it.prayer == prayer.name && (it.status in completedStatuses || it.status == "Excused") } } && rows.any { it.status in completedStatuses }
++    }
++    var date = if (complete(today)) today else today.minusDays(1)
++    var count = 0
++    while (complete(date)) { count++; date = date.minusDays(1) }
++    return count
++}
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index 39101d9..43f266e 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -4,7 +4,7 @@
+     <!-- ============================================================
+          Shared / common UI  (core/presentation/components)
+          ============================================================ -->
+-    <string name="app_name">Al-Azan</string>
++    <string name="app_name">My Namaz</string>
+     <string name="cancel">Cancel</string>
+     <string name="confirm">Confirm</string>
+     <string name="close">Close</string>
+diff --git a/app/src/test/java/com/github/meypod/al_azan/main/tracker/TrackerLogicTest.kt b/app/src/test/java/com/github/meypod/al_azan/main/tracker/TrackerLogicTest.kt
+new file mode 100644
+index 0000000..0789ab2
+--- /dev/null
++++ b/app/src/test/java/com/github/meypod/al_azan/main/tracker/TrackerLogicTest.kt
+@@ -0,0 +1,21 @@
++package com.github.meypod.al_azan.main.tracker
++
++import com.github.meypod.al_azan.core.domain.model.adhan.Prayer
++import org.junit.Assert.assertEquals
++import org.junit.Test
++import java.time.LocalDate
++
++class TrackerLogicTest {
++    private fun record(day: String, prayer: Prayer, status: String, kind: String = "Farz") = PrayerLog(day, prayer.name, kind, status, 0)
++    @Test fun qazaCountsOnlyExplicitFarzMissedAndOlderBalance() {
++        val rows = listOf(record("2026-12-27", Prayer.Fajr, "Missed"), record("2026-12-28", Prayer.Fajr, "Qaza"), record("2026-12-29", Prayer.Fajr, "Missed", "Sunnah"))
++        assertEquals(4, qazaCount(Prayer.Fajr, rows, listOf(QazaBalance("Fajr", 3))))
++        assertEquals(0, qazaCount(Prayer.Isha, rows, emptyList()))
++    }
++    @Test fun unfinishedTodayDoesNotBreakStreak() {
++        val date = LocalDate.of(2027, 1, 1)
++        val yesterday = trackedPrayers.map { record(date.minusDays(1).toString(), it, "Individual") }
++        assertEquals(1, currentStreak(yesterday, date))
++        assertEquals(0, currentStreak(emptyList(), date))
++    }
++}
