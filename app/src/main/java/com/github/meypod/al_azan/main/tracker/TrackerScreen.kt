@@ -14,7 +14,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.shape.CircleShape
@@ -69,8 +74,8 @@ private val optionalKinds = listOf("Sunnah", "Witr", "Nafl", "Tahajjud", "Fastin
 fun TrackerScreen(home: HomeUiState, onAction: (HomeUiAction) -> Unit) {
     val context = LocalContext.current
     val dao = remember(context) { TrackerDatabase.get(context).trackerDao() }
-    val logs by dao.observeLogs().collectAsStateWithLifecycle(initialValue = emptyList())
-    val balances by dao.observeBalances().collectAsStateWithLifecycle(initialValue = emptyList())
+    val logs by remember(dao) { dao.observeLogs() }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val balances by remember(dao) { dao.observeBalances() }.collectAsStateWithLifecycle(initialValue = emptyList())
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
@@ -127,7 +132,7 @@ fun TrackerScreen(home: HomeUiState, onAction: (HomeUiAction) -> Unit) {
     Scaffold(bottomBar = {
         NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
             tabs.forEachIndexed { i, label ->
-                NavigationBarItem(selected = tab == i, onClick = { tab = i; if (i == 0 || i == 3) onAction(HomeUiAction.OnShowTodayClick) },
+                NavigationBarItem(selected = tab == i, onClick = { tab = i; if (i == 0) dayKey = today.toString(); if (i == 0 || i == 3) onAction(HomeUiAction.OnShowTodayClick) },
                     icon = {
                         val scale by animateFloatAsState(if (tab == i) 1.08f else 1f, spring(dampingRatio = 0.85f, stiffness = 450f), label = "nav icon")
                         Icon(painterResource(icons[i]), contentDescription = null, modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
@@ -138,7 +143,7 @@ fun TrackerScreen(home: HomeUiState, onAction: (HomeUiAction) -> Unit) {
         if (tab == 3) {
             Box(Modifier.fillMaxSize().padding(padding)) { HomeScreen(home, onAction) }
         } else key(tab) {
-            Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("My Namaz", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, letterSpacing = 1.sp)
@@ -173,7 +178,7 @@ fun TrackerScreen(home: HomeUiState, onAction: (HomeUiAction) -> Unit) {
                                 )
                                 Box(contentAlignment = Alignment.Center) {
                                     CircularProgressIndicator(progress = { progress }, modifier = Modifier.size(80.dp), strokeWidth = 7.dp,
-                                        color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f))
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer, trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.22f))
                                     Text(if (eligible == 0) "—" else "${(completed * 100) / eligible}%", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                                 }
                             }
@@ -182,7 +187,7 @@ fun TrackerScreen(home: HomeUiState, onAction: (HomeUiAction) -> Unit) {
                                     val status = farz.firstOrNull { it.prayer == prayer.name }?.status ?: "Unrecorded"
                                     val tint by animateColorAsState(
                                         when (status) {
-                                            in completedStatuses -> MaterialTheme.colorScheme.primary
+                                            in completedStatuses -> MaterialTheme.colorScheme.onPrimaryContainer
                                             "Missed" -> MaterialTheme.colorScheme.error
                                             "Excused" -> MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = .42f)
                                             else -> MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = .14f)
@@ -199,7 +204,7 @@ fun TrackerScreen(home: HomeUiState, onAction: (HomeUiAction) -> Unit) {
                                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Icon(painterResource(R.drawable.alarm), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                                     Column(Modifier.weight(1f)) {
-                                        Text("Next prayer", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(if (next.prayer.isNonPrayer) "Up next" else "Next prayer", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         Text(next.prayer.i18n(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                     }
                                     Text(home.countdownText, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
@@ -213,7 +218,7 @@ fun TrackerScreen(home: HomeUiState, onAction: (HomeUiAction) -> Unit) {
                                 Instant.ofEpochMilli(it.toEpochMilliseconds()).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern(if (home.is24Hour) "HH:mm" else "h:mm a", Locale.getDefault()))
                             } else null
                             PrayerStatusCard(
-                                name = prayer.i18n(), time = time, status = status,
+                                prayer = prayer, name = prayer.i18n(), time = time, status = status,
                                 onDetails = { editing = prayer },
                                 onCheck = { checked ->
                                     if (checked && status == "Unrecorded") saveStatus(prayer, "Individual") else editing = prayer
@@ -366,11 +371,11 @@ private fun AnimatedMetric(value: String, style: androidx.compose.ui.text.TextSt
 @Composable
 private fun TrackerProgressBar(value: Float) {
     val progress by animateFloatAsState(value.coerceIn(0f, 1f), tween(420, easing = FastOutSlowInEasing), label = "progress bar")
-    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape))
+    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape), color = LocalContentColor.current, trackColor = LocalContentColor.current.copy(alpha = .16f))
 }
 
 @Composable
-private fun PrayerStatusCard(name: String, time: String?, status: String, onDetails: () -> Unit, onCheck: (Boolean) -> Unit) {
+private fun PrayerStatusCard(prayer: Prayer, name: String, time: String?, status: String, onDetails: () -> Unit, onCheck: (Boolean) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val done = status in completedStatuses
     val statusColor = when (status) {
@@ -379,7 +384,7 @@ private fun PrayerStatusCard(name: String, time: String?, status: String, onDeta
         else -> scheme.primary
     }
     val background by animateColorAsState(
-        if (done) scheme.primaryContainer.copy(alpha = .52f) else scheme.surfaceContainer,
+        if (done) lerp(scheme.surfaceContainer, scheme.primary, .09f) else scheme.surfaceContainer,
         tween(220), label = "prayer background"
     )
     val interaction = remember { MutableInteractionSource() }
@@ -392,7 +397,9 @@ private fun PrayerStatusCard(name: String, time: String?, status: String, onDeta
         colors = CardDefaults.cardColors(containerColor = background, contentColor = scheme.onSurface),
         interactionSource = interaction
     ) {
-        Row(Modifier.fillMaxWidth().padding(start = 15.dp, end = 8.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 5.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            SkyIcon(prayer, done)
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 if (time != null) Text(time, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
@@ -400,7 +407,58 @@ private fun PrayerStatusCard(name: String, time: String?, status: String, onDeta
             Surface(shape = RoundedCornerShape(50), color = statusColor.copy(alpha = .10f), contentColor = statusColor) {
                 Text(if (status == "Unrecorded") "Not logged" else status, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
             }
-            Checkbox(checked = done, onCheckedChange = onCheck, modifier = Modifier.semantics { contentDescription = if (done) "Change $name status" else "Mark $name complete" })
+            Checkbox(checked = done, onCheckedChange = onCheck, modifier = Modifier.semantics { contentDescription = if (status == "Unrecorded") "Mark $name complete" else "Change $name status" })
+        }
+    }
+}
+
+/** A horizon, high sun, afternoon sun, sunset and crescent identify the five rows. */
+@Composable
+private fun SkyIcon(prayer: Prayer, done: Boolean) {
+    val scheme = MaterialTheme.colorScheme
+    val ink by animateColorAsState(if (done) scheme.primary else scheme.onSurfaceVariant, tween(210), label = "sky ink")
+    val lift by animateFloatAsState(if (done) 1f else 0f, spring(dampingRatio = .78f, stiffness = 320f), label = "sky lift")
+    Canvas(Modifier.size(24.dp)) {
+        val u = size.width / 24f
+        val stroke = Stroke(1.65f * u, cap = StrokeCap.Round)
+        fun point(x: Float, y: Float) = Offset(x * u, y * u)
+        fun line(a: Float, b: Float, c: Float, d: Float) =
+            drawLine(ink, point(a, b), point(c, d), stroke.width, StrokeCap.Round)
+        when (prayer) {
+            Prayer.Isha -> {
+                val moon = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(13f * u, 3f * u)
+                    cubicTo(-2f * u, 5f * u, 4f * u, 26f * u, 19f * u, 19f * u)
+                    cubicTo(10f * u, 18f * u, 7f * u, 10f * u, 13f * u, 3f * u)
+                    close()
+                }
+                drawPath(moon, ink, style = stroke)
+                drawCircle(ink, (1.2f + .6f * lift) * u, point(18f, 7f))
+            }
+            Prayer.Fajr, Prayer.Maghrib -> {
+                val y = 15f - lift
+                drawArc(ink, 180f, 180f, false, point(7f, y - 5f), androidx.compose.ui.geometry.Size(10f * u, 10f * u), style = stroke)
+                line(2f, 16f, 22f, 16f)
+                line(6f, 20f, 18f, 20f)
+                line(4f, 7f, 5.5f, 8.5f)
+                line(20f, 7f, 18.5f, 8.5f)
+                val tip = if (prayer == Prayer.Fajr) 2f else 7f
+                val tail = 9f - tip
+                line(12f, tip, 12f, tail)
+                line(10f, 4.5f, 12f, tip)
+                line(14f, 4.5f, 12f, tip)
+            }
+            else -> {
+                val y = if (prayer == Prayer.Asr) 10f else 12f
+                drawCircle(ink, (3.6f + lift * .7f) * u, point(12f, y), style = stroke)
+                repeat(8) { i ->
+                    val angle = i * Math.PI / 4
+                    val x = kotlin.math.cos(angle).toFloat()
+                    val dy = kotlin.math.sin(angle).toFloat()
+                    line(12f + x * 6.5f, y + dy * 6.5f, 12f + x * 8.6f, y + dy * 8.6f)
+                }
+                if (prayer == Prayer.Asr) line(4f, 22f, 20f, 22f)
+            }
         }
     }
 }
