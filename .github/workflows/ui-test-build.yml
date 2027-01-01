@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   assemble:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -23,10 +23,10 @@ jobs:
         shell: bash
         run: |
           set -e
-          sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0"
           mv gradle/gradle-daemon-jvm.properties "$RUNNER_TEMP/gradle-daemon-jvm.properties"
       - name: Build the debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process "-Dorg.gradle.jvmargs=-Xmx2500m -Dfile.encoding=UTF-8"
+        run: ./gradlew :app:assembleDebug :app:testDebugUnitTest --tests '*TrackerLogicTest' --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process "-Dorg.gradle.jvmargs=-Xmx2500m -Dfile.encoding=UTF-8"
       - name: Verify the APK
         shell: bash
         run: |
@@ -41,5 +41,3 @@ jobs:
           name: My-Namaz-2.4.2-debug
           path: test-build/
           retention-days: 14
-      - name: Tracker logic tests
-        run: ./gradlew :app:testDebugUnitTest --tests '*TrackerLogicTest' --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process
